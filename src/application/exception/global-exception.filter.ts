@@ -41,8 +41,27 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         }
       }
     } else if (exception instanceof Error) {
-      // Capture error details for non-HttpException errors
-      errorDetails = exception.message;
+      // Capture error details for non-HttpException errors, but never leak
+      // internals (hosts, credentials, stack traces) to clients in production.
+      errorDetails =
+        process.env.NODE_ENV === 'production' ? undefined : exception.message;
+    }
+
+    // Always log server-side: without this, 500s are invisible in the API logs
+    // and the client only sees a generic message.
+    const method = request?.method ?? '-';
+    const url = request?.originalUrl ?? request?.url ?? '-';
+    if (status >= 500) {
+      // Include the underlying reason in the log line itself (e.g. the pg error
+      // `getaddrinfo ENOTFOUND ...`) plus the stack for full context.
+      const detail =
+        exception instanceof Error ? exception.message : String(exception);
+      this.logger.error(
+        `${method} ${url} -> ${status} ${message} (${detail})`,
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    } else {
+      this.logger.warn(`${method} ${url} -> ${status} ${message}`);
     }
 
     const coreResponse = CoreApiResonseSchema.error<unknown>(

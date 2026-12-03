@@ -3,6 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { summarizeDatabaseError } from '../../../core/common/prisma/database-error.util';
 
 const execAsync = promisify(exec);
 
@@ -22,7 +23,19 @@ export class PrismaService
   }
 
   async onModuleInit() {
-    await this.$connect();
+    try {
+      await this.$connect();
+      // Force a real round-trip so a bad connection string fails at boot
+      // instead of surfacing as random 500s on the first query.
+      await this.$queryRaw`SELECT 1`;
+    } catch (error) {
+      const summary = summarizeDatabaseError(error);
+       
+      console.error(
+        `Database connection failed${summary.code ? ` [${summary.code}]` : ''}: ${summary.message}`,
+      );
+      throw error;
+    }
   }
 
   async onModuleDestroy() {
