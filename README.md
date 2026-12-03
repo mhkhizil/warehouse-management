@@ -38,6 +38,10 @@
   `src/generated/prisma` (CommonJS output) and uses the PostgreSQL driver adapter
   (`@prisma/adapter-pg`). Connection URLs are configured in `prisma.config.ts`; the schema
   itself no longer declares `url`. `.env` is loaded explicitly (`dotenv/config`).
+- **Hosted Postgres (Supabase/Neon)**: no extra Supabase keys are involved — it is just
+  `DATABASE_URL`. If you use a connection pooler, keep the pooled URL (`:6543` on Supabase)
+  in `DATABASE_URL` for the app and set `DIRECT_URL` (`:5432`) so migrations bypass the
+  pooler. Supabase URLs need `?sslmode=require`. See `.env.example`.
 - **Tests**: [Vitest](https://vitest.dev) with SWC (`vitest.config.mts`), because NestJS 12
   ships ESM-only packages that the Jest CommonJS runtime cannot load.
 - **Linting**: ESLint 10 flat config (`eslint.config.mjs`).

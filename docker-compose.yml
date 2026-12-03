@@ -36,6 +36,8 @@ services:
       # For a managed/external database, replace this line with:
       #   DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-warehouse}?schema=public
+      # optional: direct (non-pooled) URL used by migrations if DATABASE_URL is pooled
+      DIRECT_URL: ${DIRECT_URL:-}
       JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (copy .env.example)}"
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
       CSRF_SECRET: ${CSRF_SECRET:-change-me-in-production}
