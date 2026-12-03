@@ -48,6 +48,13 @@
 $ npm install
 ```
 
+Create your local environment file from the template and fill in the required
+values (`DATABASE_URL`, `JWT_SECRET_KEY`, `PUSHER_*`):
+
+```bash
+$ cp .env.example .env
+```
+
 ## Running the app
 
 ```bash
