@@ -1,0 +1,7 @@
+# Keep shell scripts and container files LF so they work inside Linux images
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+docker-compose*.yml text eol=lf
+docker-compose*.yaml text eol=lf
+.env.example text eol=lf

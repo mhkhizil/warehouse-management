@@ -68,6 +68,34 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
+## Docker
+
+Build and run the API together with PostgreSQL:
+
+```bash
+$ cp .env.example .env     # set at least JWT_SECRET_KEY (and PUSHER_* if you use debt alerts)
+$ docker compose up --build
+```
+
+- API: http://localhost:3000 · Swagger UI: http://localhost:3000/api
+- `db` is PostgreSQL 18 with a named volume; `api` waits for its healthcheck, applies
+  pending migrations (`prisma migrate deploy`) and then starts `node dist/main.js`.
+  Set `RUN_MIGRATIONS=false` to start without touching the schema.
+- Inside Compose the API connects to the `db` service: `DATABASE_URL` is built from
+  `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB`. For an external database set
+  `DOCKER_DATABASE_URL` (a `.env` value like `DATABASE_URL=...localhost...` is for
+  running the app directly on the host, not inside the container).
+- Uploaded profile images persist in the `uploads` volume (`/app/uploads`).
+- Build the image alone: `docker build -t wms-api .`
+- Seed demo data from the host (the DB port is published):
+
+```bash
+$ DATABASE_URL='postgresql://postgres:postgres@localhost:5432/warehouse?schema=public' npm run db:seed
+```
+
+`NODE_ENV=production` in the container marks cookies `Secure`, so use HTTPS in front of it
+— or set `NODE_ENV=development` for throwaway local HTTP testing.
+
 ## Test
 
 ```bash
