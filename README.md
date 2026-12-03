@@ -26,6 +26,22 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Requirements
+
+- Node.js **24.x** (required: NestJS 12 packages are ESM-only and are consumed from this
+  CommonJS application via `require(esm)`, which needs Node >= 20.19 / 22.12 / 24)
+- npm 11+
+
+## Tooling notes
+
+- **Prisma 7**: the client is generated with the `prisma-client` generator into
+  `src/generated/prisma` (CommonJS output) and uses the PostgreSQL driver adapter
+  (`@prisma/adapter-pg`). Connection URLs are configured in `prisma.config.ts`; the schema
+  itself no longer declares `url`. `.env` is loaded explicitly (`dotenv/config`).
+- **Tests**: [Vitest](https://vitest.dev) with SWC (`vitest.config.mts`), because NestJS 12
+  ships ESM-only packages that the Jest CommonJS runtime cannot load.
+- **Linting**: ESLint 10 flat config (`eslint.config.mjs`).
+
 ## Installation
 
 ```bash

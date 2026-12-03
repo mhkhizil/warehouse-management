@@ -1,4 +1,4 @@
-import { Stock } from '@prisma/client';
+import { Stock } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export type StockFilter = {

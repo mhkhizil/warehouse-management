@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Supplier } from '@prisma/client';
+import { Supplier } from '../../../generated/prisma/client';
 
 export class SupplierResponseDto implements Partial<Supplier> {
   @ApiProperty({ description: 'Supplier ID', example: 1 })

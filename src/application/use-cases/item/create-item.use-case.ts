@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { Item } from '@prisma/client';
+import { Item } from '../../../generated/prisma/client';
 import { IItemRepository } from '../../../domain/interfaces/repositories/item.repository.interface';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
 import { CreateItemDto } from '../../dtos/item/create-item.dto';

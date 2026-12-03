@@ -38,7 +38,7 @@ import { CreateTransactionDto } from '../dtos/transaction/create-transaction.dto
 import { UpdateTransactionDto } from '../dtos/transaction/update-transaction.dto';
 import { TransactionResponseDto } from '../dtos/transaction/transaction-response.dto';
 import { TransactionFilter } from '../../domain/filters/transaction.filter';
-import { TransactionType } from '@prisma/client';
+import { TransactionType } from '../../generated/prisma/client';
 import { TransactionResponseSchema } from './documentation/transaction/ResponseSchema/TransactionResponseSchema';
 import { PaginatedTransactionResponseSchema } from './documentation/transaction/ResponseSchema/PaginatedTransactionResponseSchema';
 import { TransactionListResponseSchema } from './documentation/transaction/ResponseSchema/TransactionListResponseSchema';

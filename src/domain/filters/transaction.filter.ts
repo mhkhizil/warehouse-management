@@ -1,4 +1,4 @@
-import { TransactionType } from '@prisma/client';
+import { TransactionType } from '../../generated/prisma/client';
 import { PaginationFilter } from './pagination.filter';
 
 export class TransactionFilter extends PaginationFilter {

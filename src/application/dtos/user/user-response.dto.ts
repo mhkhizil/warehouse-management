@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Role, User } from '@prisma/client';
+import { Role, User } from '../../../generated/prisma/client';
 import { Exclude } from 'class-transformer';
 
 export class UserResponseDto implements Partial<User> {

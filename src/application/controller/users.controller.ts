@@ -27,7 +27,7 @@ import { CreateUserUseCase } from 'src/core/domain/user/service/CreateUserUsecas
 import { CreateUserDto } from 'src/core/domain/user/dto/CreateUserDto';
 
 import { PrismaUserRepository } from 'src/core/domain/user/repository/PrismaUserRepository';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '../../generated/prisma/client';
 import { JwtGuard } from '../auth/guard/jwt.guard';
 import { CoreApiResonseSchema } from 'src/core/common/schema/ApiResponseSchema';
 import {

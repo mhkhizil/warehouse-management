@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TransactionItem } from '@prisma/client';
+import { TransactionItem } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../infrastructure/persistence/prisma/prisma.service';
 
 export interface RefundEligibility {

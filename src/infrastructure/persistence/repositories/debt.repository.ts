@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Debt, Prisma } from '@prisma/client';
+import { Debt, Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   DebtFilter,

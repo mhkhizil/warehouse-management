@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Debt } from '@prisma/client';
+import { Debt } from '../../../generated/prisma/client';
 import { DEBT_REPOSITORY } from '../../../domain/constants/repository.tokens';
 import { IDebtRepository } from '../../../domain/interfaces/repositories/debt.repository.interface';
 

@@ -9,7 +9,7 @@ import {
   TransactionItem,
   PaymentMethod,
   PaymentAccount,
-} from '@prisma/client';
+} from '../../../generated/prisma/client';
 import { Type } from 'class-transformer';
 import { CustomerResponseDto } from '../customer/customer-response.dto';
 import { DebtResponseDto } from '../debt/debt-response.dto';

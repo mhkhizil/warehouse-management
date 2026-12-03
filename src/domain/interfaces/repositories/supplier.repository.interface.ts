@@ -1,4 +1,4 @@
-import { Supplier } from '@prisma/client';
+import { Supplier } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 import { SupplierFilter } from '../../filters/supplier.filter';
 

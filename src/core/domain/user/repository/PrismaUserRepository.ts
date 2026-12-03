@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '../../../../generated/prisma/client';
 import { UserEntity } from '../entity/User';
 import { IUserRepository } from '../port/repository-port/IUserRepositoryPort';
 import {
@@ -12,7 +12,7 @@ import {
 import {
   PrismaClientKnownRequestError,
   PrismaClientValidationError,
-} from '@prisma/client/runtime/library';
+} from '../../../../generated/prisma/internal/prismaNamespace';
 import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { CoreApiResonseSchema } from 'src/core/common/schema/ApiResponseSchema';
 import { UserFilter } from '../dto/UserFilter';

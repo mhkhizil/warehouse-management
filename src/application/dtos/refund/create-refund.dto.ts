@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { RefundType } from '@prisma/client';
+import { RefundType } from '../../../generated/prisma/client';
 import {
   IsNotEmpty,
   IsEnum,

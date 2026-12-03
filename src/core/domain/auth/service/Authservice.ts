@@ -7,9 +7,10 @@ import {
 
 import { SinginUserDto } from '../dto/SigninUserDto';
 import { JwtService } from '@nestjs/jwt';
+import type { SignOptions } from 'jsonwebtoken';
 import { IUserRepository } from '../../user/port/repository-port/IUserRepositoryPort';
 import { PrismaUserRepository } from '../../user/repository/PrismaUserRepository';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '../../../../generated/prisma/client';
 import { verify } from 'argon2';
 
 @Injectable()
@@ -38,7 +39,8 @@ export class AuthService {
             phone: result.phone,
           },
           {
-            expiresIn: process.env.JWT_EXPIRES_IN || '24h',
+            expiresIn: (process.env.JWT_EXPIRES_IN ||
+              '24h') as SignOptions['expiresIn'],
           },
         );
       } else return null;
@@ -50,7 +52,8 @@ export class AuthService {
     const payload = { username: user.username, sub: user.userId };
     return {
       access_token: this.jwtService.sign(payload, {
-        expiresIn: process.env.JWT_EXPIRES_IN || '24h',
+        expiresIn: (process.env.JWT_EXPIRES_IN ||
+          '24h') as SignOptions['expiresIn'],
       }),
     };
   }

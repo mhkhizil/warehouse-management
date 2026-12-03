@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, Transaction, TransactionType } from '@prisma/client';
+import { Prisma, Transaction, TransactionType } from '../../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ITransactionRepository,

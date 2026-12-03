@@ -4,7 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Stock } from '@prisma/client';
+import { Stock } from '../../../generated/prisma/client';
 import { IItemRepository } from '../../../domain/interfaces/repositories/item.repository.interface';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
 import { CreateStockDto } from '../../dtos/stock/create-stock.dto';

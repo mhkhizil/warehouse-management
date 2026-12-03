@@ -1,4 +1,4 @@
-import { Debt } from '@prisma/client';
+import { Debt } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export type DebtFilter = {

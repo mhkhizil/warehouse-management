@@ -4,7 +4,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { User } from '../../../generated/prisma/client';
 import * as argon2 from 'argon2';
 import { IUserRepository } from '../../../domain/interfaces/repositories/user.repository.interface';
 import { CreateUserDto } from '../../dtos/user/create-user.dto';

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Refund, RefundStatus, Prisma } from '@prisma/client';
+import { Refund, RefundStatus, Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { IRefundRepository } from '../../../domain/interfaces/repositories/refund.repository.interface';
 

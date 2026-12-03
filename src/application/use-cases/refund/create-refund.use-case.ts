@@ -9,7 +9,7 @@ import {
   RefundType,
   RefundStatus,
   TransactionType,
-} from '@prisma/client';
+} from '../../../generated/prisma/client';
 import { PrismaService } from '../../../infrastructure/persistence/prisma/prisma.service';
 import { CreateRefundDto } from '../../dtos/refund/create-refund.dto';
 import { ValidateRefundEligibilityUseCase } from './validate-refund-eligibility.use-case';

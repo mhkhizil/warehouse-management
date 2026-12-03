@@ -281,7 +281,9 @@ export class FinancialPrecisionService {
         throw new Error(`${fieldName} must be a valid number`);
       }
     } catch (error) {
-      throw new Error(`Invalid ${fieldName}: ${error.message}`);
+      throw new Error(`Invalid ${fieldName}: ${error.message}`, {
+        cause: error,
+      });
     }
   }
 

@@ -1,4 +1,4 @@
-import { SupplierDebt } from '@prisma/client';
+import { SupplierDebt } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 import { SupplierDebtFilter } from '../../filters/supplier-debt.filter';
 

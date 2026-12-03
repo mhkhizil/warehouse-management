@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { RefundStatus } from '@prisma/client';
+import { RefundStatus } from '../../../generated/prisma/client';
 import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class UpdateRefundStatusDto {

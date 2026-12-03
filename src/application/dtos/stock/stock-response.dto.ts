@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Item, Stock } from '@prisma/client';
+import { Item, Stock } from '../../../generated/prisma/client';
 import { Type } from 'class-transformer';
 import { ItemResponseDto } from '../item/item-response.dto';
 

@@ -1,4 +1,4 @@
-import { Staff } from '@prisma/client';
+import { Staff } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export type StaffFilter = {

@@ -33,8 +33,8 @@ export class SupplierDebtResponseSchema {
 
   @ApiProperty({ 
     type: 'object', 
-    required: false,
     description: 'Related supplier information',
+    additionalProperties: false,
     properties: {
       id: { type: 'number', example: 2 },
       name: { type: 'string', example: 'AutoParts Inc.' }

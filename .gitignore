@@ -3,6 +3,13 @@
 /node_modules
 /build
 
+# generated prisma client
+/src/generated
+
+# typescript build info
+*.tsbuildinfo
+
+
 # Logs
 logs
 *.log

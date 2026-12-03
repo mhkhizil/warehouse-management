@@ -7,6 +7,6 @@ export class BaseResponseSchema<T> {
   @ApiProperty({ type: 'number', example: 200 })
   public code: number;
 
-  @ApiProperty({ type: 'object' })
+  @ApiProperty({ type: 'object', additionalProperties: true })
   public data: T;
 }

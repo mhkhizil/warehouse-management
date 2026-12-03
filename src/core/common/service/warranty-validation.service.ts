@@ -113,8 +113,8 @@ export class WarrantyValidationService {
     endDate: Date | null;
     reason?: string;
   } {
-    let warrantyStartDate: Date | null = null;
-    let warrantyEndDate: Date | null = null;
+    let warrantyStartDate: Date | null;
+    let warrantyEndDate: Date | null;
 
     // SCENARIO 1: Explicit warranty start date provided
     if (item.warrantyStartDate) {

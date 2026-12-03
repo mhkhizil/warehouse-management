@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 export interface UploadedFile {
   fieldname: string;
@@ -46,7 +46,7 @@ export class LocalFileUploadService {
 
     // Generate unique filename
     const fileExtension = extname(file.originalname);
-    const fileName = `${uuidv4()}${fileExtension}`;
+    const fileName = `${randomUUID()}${fileExtension}`;
     const relativePath = `${this.uploadDir}/${fileName}`;
 
     // Save file to disk

@@ -5,15 +5,11 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserRole } from 'src/core/common/type/UserEnum';
-import { PrismaClient } from '@prisma/client';
+import { PrismaService } from 'src/core/common/prisma/PrismaService';
 
 @Injectable()
 export class AdminGuard implements CanActivate {
-  private prisma: PrismaClient;
-
-  constructor() {
-    this.prisma = new PrismaClient();
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();

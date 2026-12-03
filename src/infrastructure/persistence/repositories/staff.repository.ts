@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, Staff } from '@prisma/client';
+import { Prisma, Staff } from '../../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   IStaffRepository,

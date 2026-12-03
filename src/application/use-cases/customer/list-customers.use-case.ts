@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Customer } from '@prisma/client';
+import { Customer } from '../../../generated/prisma/client';
 import { ICustomerRepository } from '../../../domain/interfaces/repositories/customer.repository.interface';
 import { CustomerFilter } from '../../../domain/filters/customer.filter';
 import { CUSTOMER_REPOSITORY } from '../../../domain/constants/repository.tokens';

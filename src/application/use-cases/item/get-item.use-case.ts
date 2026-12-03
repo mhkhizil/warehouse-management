@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Item } from '@prisma/client';
+import { Item } from '../../../generated/prisma/client';
 import { IItemRepository } from '../../../domain/interfaces/repositories/item.repository.interface';
 
 @Injectable()

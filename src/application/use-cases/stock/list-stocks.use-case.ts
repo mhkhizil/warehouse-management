@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Stock } from '@prisma/client';
+import { Stock } from '../../../generated/prisma/client';
 import {
   IStockRepository,
   StockFilter,
