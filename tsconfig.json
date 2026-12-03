@@ -7,22 +7,24 @@
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "target": "ES2021",
+    "target": "ES2022",
+    "useDefineForClassFields": false,
     "sourceMap": true,
     "outDir": "./dist",
+    "rootDir": "./src",
     "baseUrl": "./",
     "paths": {
       "@src/*": ["src/*"]
     },
     "incremental": true,
     "skipLibCheck": true,
-    // "strictNullChecks": true,
-    // "strict": true,
-    // "noImplicitAny": false,
-    // "strictBindCallApply": true,
-    // "forceConsistentCasingInFileNames": true,
+    "ignoreDeprecations": "6.0",
+    "types": ["node"],
+    "strict": false,
+    "strictNullChecks": false,
+    "noImplicitAny": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*", "service-worker.js"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.spec.ts"]
 }

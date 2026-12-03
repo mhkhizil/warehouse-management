@@ -4,7 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Supplier } from '@prisma/client';
+import { Supplier } from '../../../generated/prisma/client';
 import { ISupplierRepository } from '../../../domain/interfaces/repositories/supplier.repository.interface';
 import { SUPPLIER_REPOSITORY } from '../../../domain/constants/repository.tokens';
 import { UpdateSupplierDto } from '../../dtos/supplier/update-supplier.dto';

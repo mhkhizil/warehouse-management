@@ -1,4 +1,4 @@
-import { User } from '@prisma/client';
+import { User } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export type UserFilter = {

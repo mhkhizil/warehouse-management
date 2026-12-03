@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../../generated/prisma/client';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
@@ -12,6 +13,9 @@ export class PrismaService
 {
   constructor() {
     super({
+      adapter: new PrismaPg({
+        connectionString: process.env.DATABASE_URL,
+      }),
       log:
         process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
     });

@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Stock } from '@prisma/client';
+import { Stock } from '../../../generated/prisma/client';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
 import { UpdateStockDto } from '../../dtos/stock/update-stock.dto';
 

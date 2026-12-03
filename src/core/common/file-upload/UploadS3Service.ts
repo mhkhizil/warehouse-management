@@ -1,8 +1,7 @@
-/* eslint-disable no-undef */
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
-
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
+import { UploadedFile } from './LocalFileUploadService';
 
 @Injectable()
 export class S3Service {
@@ -23,9 +22,9 @@ export class S3Service {
     this.bucketName = process.env.AWS_S3_BUCKET;
   }
 
-  async uploadFile(file: Express.Multer.File, path: string): Promise<string> {
+  async uploadFile(file: UploadedFile, path: string): Promise<string> {
     const originalName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const key = `${path}/${uuidv4()}${originalName}`;
+    const key = `${path}/${randomUUID()}${originalName}`;
     const params = new PutObjectCommand({
       Bucket: this.bucketName,
       Key: key,

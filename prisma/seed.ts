@@ -1,13 +1,19 @@
-import { PrismaClient } from '@prisma/client';
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'argon2';
+import { PrismaClient } from '../src/generated/prisma/client';
 import {
   TransactionType,
   PaymentMethod,
   RefundType,
   RefundStatus,
-} from '@prisma/client';
+} from '../src/generated/prisma/client';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+  }),
+});
 
 async function main() {
   console.log('🌱 Starting database seeding...');

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { Customer } from '@prisma/client';
+import { Customer } from '../../../generated/prisma/client';
 import { ICustomerRepository } from '../../../domain/interfaces/repositories/customer.repository.interface';
 import { CreateCustomerDto } from '../../dtos/customer/create-customer.dto';
 

@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Transaction, TransactionType, PaymentMethod } from '@prisma/client';
+import { Transaction, TransactionType, PaymentMethod } from '../../../generated/prisma/client';
 import {
   TRANSACTION_REPOSITORY,
   TRANSACTION_ITEM_REPOSITORY,

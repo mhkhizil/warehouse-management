@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Customer, Debt } from '@prisma/client';
+import { Customer, Debt } from '../../../generated/prisma/client';
 import { Type } from 'class-transformer';
 
 // Define interface with relations

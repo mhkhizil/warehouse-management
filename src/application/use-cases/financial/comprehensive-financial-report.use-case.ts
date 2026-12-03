@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../infrastructure/persistence/prisma/prisma.service';
-import { TransactionType, RefundStatus } from '@prisma/client';
+import { TransactionType, RefundStatus } from '../../../generated/prisma/client';
 
 export interface FinancialSummary {
   // REVENUE CALCULATIONS (Adjusted for refunds and credits)

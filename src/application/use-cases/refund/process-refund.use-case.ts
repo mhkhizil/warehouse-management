@@ -10,7 +10,7 @@ import {
   RefundType,
   RefundStatus,
   TransactionType,
-} from '@prisma/client';
+} from '../../../generated/prisma/client';
 import { PrismaService } from '../../../infrastructure/persistence/prisma/prisma.service';
 import { IRefundRepository } from '../../../domain/interfaces/repositories/refund.repository.interface';
 import { REFUND_REPOSITORY } from '../../../domain/constants/repository.tokens';

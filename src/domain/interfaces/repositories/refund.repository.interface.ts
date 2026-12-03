@@ -1,4 +1,4 @@
-import { Refund, RefundStatus } from '@prisma/client';
+import { Refund, RefundStatus } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export interface IRefundRepository extends IBaseRepository<Refund, number> {

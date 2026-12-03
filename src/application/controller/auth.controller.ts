@@ -23,7 +23,7 @@ import { CreateUserSchema } from './documentation/user/RequsetSchema/CreateUserR
 import { CreateUserResonseSchema } from './documentation/user/ResponseSchema/CreateUserResponseSchema';
 import { CreateUserUseCase } from 'src/core/domain/user/service/CreateUserUsecase';
 import { PrismaUserRepository } from 'src/core/domain/user/repository/PrismaUserRepository';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '../../generated/prisma/client';
 import { CreateUserDto } from 'src/core/domain/user/dto/CreateUserDto';
 import { JwtGuard } from '../auth/guard/jwt.guard';
 import { AdminGuard } from '../auth/guard/admin.guard';

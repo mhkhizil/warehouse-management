@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SupplierDebt, Prisma } from '@prisma/client';
+import { SupplierDebt, Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ISupplierDebtRepository } from '../../../domain/interfaces/repositories/supplier-debt.repository.interface';
 import { SupplierDebtFilter } from '../../../domain/filters/supplier-debt.filter';

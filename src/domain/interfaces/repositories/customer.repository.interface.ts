@@ -1,4 +1,4 @@
-import { Customer } from '@prisma/client';
+import { Customer } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 import { CustomerSortBy, SortOrder } from '../../filters/customer.filter';
 

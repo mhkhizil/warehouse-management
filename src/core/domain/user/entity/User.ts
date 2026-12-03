@@ -1,5 +1,5 @@
 import { UserRole } from 'src/core/common/type/UserEnum';
-import { User as PrismaUser } from '@prisma/client';
+import { User as PrismaUser } from '../../../../generated/prisma/client';
 
 export class UserEntity {
   id: string;

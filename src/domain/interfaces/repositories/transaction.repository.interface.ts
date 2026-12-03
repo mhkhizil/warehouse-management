@@ -1,4 +1,4 @@
-import { Transaction, TransactionType } from '@prisma/client';
+import { Transaction, TransactionType } from '../../../generated/prisma/client';
 import { IBaseRepository } from './base.repository.interface';
 
 export type TransactionFilter = {

@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Debt } from '@prisma/client';
+import { Debt } from '../../../generated/prisma/client';
 import {
   CUSTOMER_REPOSITORY,
   DEBT_REPOSITORY,

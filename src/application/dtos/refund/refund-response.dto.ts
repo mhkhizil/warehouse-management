@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { RefundType, RefundStatus, Refund } from '@prisma/client';
+import { RefundType, RefundStatus, Refund } from '../../../generated/prisma/client';
 
 export class RefundItemResponseDto {
   @ApiProperty()
