@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsPositive, Min } from 'class-validator';
-import { Item } from '../../../generated/prisma/client';
+import { Item, ItemTrackingMode } from '../../../generated/prisma/client';
 import { ItemComponentWithItem } from '../../../domain/interfaces/repositories/item-component.repository.interface';
 
 export class AddItemComponentDto {
@@ -188,10 +188,31 @@ export class ItemAvailabilityResponseDto {
   parentItemId: number;
 
   @ApiProperty({
+    description: 'How the parent item stock is tracked',
+    enum: ItemTrackingMode,
+    example: ItemTrackingMode.QUANTITY,
+  })
+  trackingMode: ItemTrackingMode;
+
+  @ApiProperty({
     description: 'Current stock quantity of the parent item',
     example: 2,
   })
   onHand: number;
+
+  @ApiProperty({
+    description:
+      'Number of serialized units of the parent item currently in stock (SERIAL items only)',
+    example: 2,
+  })
+  inStockUnits: number;
+
+  @ApiProperty({
+    description:
+      'Difference between the stock row quantity and the number of serialized units in stock (SERIAL items only)',
+    example: 0,
+  })
+  drift: number;
 
   @ApiProperty({
     description:
@@ -215,13 +236,19 @@ export class ItemAvailabilityResponseDto {
 
   constructor(partial: {
     parentItemId: number;
+    trackingMode?: ItemTrackingMode;
     onHand: number;
+    inStockUnits?: number;
+    drift?: number;
     buildableFromParts: number;
     effectiveAvailable: number;
     components: ItemAvailabilityComponentDto[];
   }) {
     this.parentItemId = partial.parentItemId;
+    this.trackingMode = partial.trackingMode ?? ItemTrackingMode.QUANTITY;
     this.onHand = partial.onHand;
+    this.inStockUnits = partial.inStockUnits ?? 0;
+    this.drift = partial.drift ?? 0;
     this.buildableFromParts = partial.buildableFromParts;
     this.effectiveAvailable = partial.effectiveAvailable;
     this.components = partial.components.map(

@@ -1,12 +1,15 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Item } from '../../../generated/prisma/client';
+import { Item, ItemTrackingMode, ItemUnitStatus } from '../../../generated/prisma/client';
 import { IItemRepository } from '../../../domain/interfaces/repositories/item.repository.interface';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
+import { IItemUnitRepository } from '../../../domain/interfaces/repositories/item-unit.repository.interface';
+import { ITEM_UNIT_REPOSITORY } from '../../../domain/constants/repository.tokens';
 import { UpdateItemDto } from '../../dtos/item/update-item.dto';
 import { wouldCreateParentCycle } from './item-hierarchy.util';
 
@@ -17,6 +20,8 @@ export class UpdateItemUseCase {
   constructor(
     private readonly itemRepository: IItemRepository,
     private readonly stockRepository: IStockRepository,
+    @Inject(ITEM_UNIT_REPOSITORY)
+    private readonly itemUnitRepository: IItemUnitRepository,
   ) {}
 
   async execute(id: number, updateItemDto: UpdateItemDto): Promise<Item> {
@@ -63,6 +68,9 @@ export class UpdateItemUseCase {
       }
     }
 
+    // Enforce tracking-mode transition guards
+    await this.assertTrackingModeTransition(id, item, updateItemDto);
+
     // Extract stock quantity change if provided
     const { stockQuantity, ...itemUpdateData } = updateItemDto;
 
@@ -93,5 +101,48 @@ export class UpdateItemUseCase {
 
     this.logger.log(`Item with ID ${id} updated successfully`);
     return updatedItem;
+  }
+
+  /**
+   * Guard the QUANTITY <-> SERIAL transitions so aggregate stock and the
+   * serialized units never disagree.
+   */
+  private async assertTrackingModeTransition(
+    id: number,
+    item: Item,
+    updateItemDto: UpdateItemDto,
+  ): Promise<void> {
+    const nextTrackingMode = updateItemDto.trackingMode;
+
+    if (!nextTrackingMode || nextTrackingMode === item.trackingMode) {
+      return;
+    }
+
+    if (nextTrackingMode === ItemTrackingMode.SERIAL) {
+      const currentStock = await this.stockRepository.findByItemId(id);
+      if ((currentStock?.quantity ?? 0) > 0) {
+        this.logger.warn(
+          `Cannot enable SERIAL tracking for item ${id} while stock is ${currentStock?.quantity}`,
+        );
+        throw new BadRequestException(
+          'Set stock to 0 (or create units for existing stock) before enabling SERIAL tracking',
+        );
+      }
+      return;
+    }
+
+    const [inStockUnits, installedUnits] = await Promise.all([
+      this.itemUnitRepository.countByStatus(id, ItemUnitStatus.IN_STOCK),
+      this.itemUnitRepository.countByStatus(id, ItemUnitStatus.INSTALLED),
+    ]);
+
+    if (inStockUnits + installedUnits > 0) {
+      this.logger.warn(
+        `Cannot disable SERIAL tracking for item ${id}: ${inStockUnits} in stock, ${installedUnits} installed`,
+      );
+      throw new BadRequestException(
+        'All serialized units must be sold/scrapped before switching to QUANTITY',
+      );
+    }
   }
 }

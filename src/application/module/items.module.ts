@@ -14,6 +14,7 @@ import {
   ITEM_REPOSITORY,
   STOCK_REPOSITORY,
   ITEM_COMPONENT_REPOSITORY,
+  ITEM_UNIT_REPOSITORY,
 } from '../../domain/constants/repository.tokens';
 import { ItemRepository } from '../../infrastructure/persistence/repositories/item.repository';
 import { StockRepository } from '../../infrastructure/persistence/repositories/stock.repository';
@@ -52,10 +53,10 @@ import { StockRepository } from '../../infrastructure/persistence/repositories/s
     },
     {
       provide: UpdateItemUseCase,
-      useFactory: (itemRepo, stockRepo) => {
-        return new UpdateItemUseCase(itemRepo, stockRepo);
+      useFactory: (itemRepo, stockRepo, itemUnitRepo) => {
+        return new UpdateItemUseCase(itemRepo, stockRepo, itemUnitRepo);
       },
-      inject: [ITEM_REPOSITORY, STOCK_REPOSITORY],
+      inject: [ITEM_REPOSITORY, STOCK_REPOSITORY, ITEM_UNIT_REPOSITORY],
     },
     {
       provide: AddItemComponentUseCase,
@@ -84,14 +85,20 @@ import { StockRepository } from '../../infrastructure/persistence/repositories/s
     },
     {
       provide: GetItemAvailabilityUseCase,
-      useFactory: (itemRepo, itemComponentRepo, stockRepo) => {
+      useFactory: (itemRepo, itemComponentRepo, stockRepo, itemUnitRepo) => {
         return new GetItemAvailabilityUseCase(
           itemRepo,
           itemComponentRepo,
           stockRepo,
+          itemUnitRepo,
         );
       },
-      inject: [ITEM_REPOSITORY, ITEM_COMPONENT_REPOSITORY, STOCK_REPOSITORY],
+      inject: [
+        ITEM_REPOSITORY,
+        ITEM_COMPONENT_REPOSITORY,
+        STOCK_REPOSITORY,
+        ITEM_UNIT_REPOSITORY,
+      ],
     },
     {
       provide: ITEM_REPOSITORY,

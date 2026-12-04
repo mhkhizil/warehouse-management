@@ -121,6 +121,8 @@ model Item {
   usedAsComponentIn ItemComponent[] @relation("ItemComponentComponent") // items that use this as a part
   stockMovementsAsParent StockMovement[] @relation("StockMovementParent")
   stockMovementLines StockMovementLine[] @relation("StockMovementComponent")
+  trackingMode  ItemTrackingMode @default(QUANTITY) // QUANTITY (default) or SERIAL
+  units         ItemUnit[] @relation("ItemUnits")
   isDeleted     Boolean   @default(false) // Flag for soft delete
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -148,6 +150,41 @@ model ItemComponent {
 enum StockMoveType {
   ASSEMBLE
   DISASSEMBLE
+}
+
+// How stock for an item is accounted for
+enum ItemTrackingMode {
+  QUANTITY // aggregate quantity (default, existing behaviour)
+  SERIAL // one row per physical unit in ItemUnit
+}
+
+enum ItemUnitStatus {
+  IN_STOCK
+  INSTALLED
+  SOLD
+  RETURNED
+  SCRAPPED
+}
+
+// Physical, serialized unit of a SERIAL-tracked item (engine, gearbox, ...)
+model ItemUnit {
+  id            Int            @id @default(autoincrement())
+  itemId        Int
+  item          Item           @relation("ItemUnits", fields: [itemId], references: [id])
+  serialNumber  String
+  status        ItemUnitStatus @default(IN_STOCK)
+  parentUnitId  Int? // installed inside that specific parent unit
+  parentUnit    ItemUnit?      @relation("ItemUnitTree", fields: [parentUnitId], references: [id], onDelete: SetNull)
+  childUnits    ItemUnit[]     @relation("ItemUnitTree")
+  soldTransactionItemId Int?
+  soldTransactionItem   TransactionItem? @relation("SoldUnits", fields: [soldTransactionItemId], references: [id], onDelete: SetNull)
+  remarks       String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([itemId, serialNumber])
+  @@index([itemId, status])
+  @@index([parentUnitId])
 }
 
 model StockMovement {
@@ -262,6 +299,7 @@ model TransactionItem {
   warrantyDescription    String? // Additional warranty details/terms
   // Refund relations
   refundItems   RefundItem[] // Refund items that reference this transaction item
+  soldUnits     ItemUnit[] @relation("SoldUnits") // serialized units sold on this line
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }

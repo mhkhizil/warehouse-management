@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -9,6 +10,7 @@ import {
   IsString,
   ValidateIf,
 } from 'class-validator';
+import { ItemTrackingMode } from '../../../generated/prisma/client';
 
 export class CreateItemDto {
   @ApiProperty({ description: 'Item name', example: 'Car Bumper Model X123' })
@@ -68,4 +70,16 @@ export class CreateItemDto {
   @IsOptional()
   @IsBoolean()
   refillAlert?: boolean = false;
+
+  @ApiProperty({
+    description:
+      'How the item stock is tracked: QUANTITY (aggregate count) or SERIAL (individual units)',
+    enum: ItemTrackingMode,
+    example: ItemTrackingMode.QUANTITY,
+    default: ItemTrackingMode.QUANTITY,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(ItemTrackingMode)
+  trackingMode?: ItemTrackingMode = ItemTrackingMode.QUANTITY;
 }

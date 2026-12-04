@@ -118,6 +118,33 @@ Guarantees:
 - stock only ever moves through these endpoints — selling still decrements the item that was
   actually sold, so a parent and its parts stay independent until you assemble/disassemble.
 
+### Serialized units (opt-in: `trackingMode: "SERIAL"`)
+
+High-value items (engines, gearboxes) can track one row per physical unit. Stock quantity is kept
+in sync by these operations (receive/scrap/install/detach move it; selling moves it as before).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/items/:id/units` | receive units, `{ "serials": ["ENG-001"] }` (item must be SERIAL; stock += n) |
+| `GET` | `/items/:id/units?status=IN_STOCK` | list units |
+| `GET` | `/item-units/:id` | unit detail |
+| `POST` | `/item-units/:id/install` | `{ "parentUnitId": 12 }` — component must be in that parent's BOM; stock -= 1 |
+| `POST` | `/item-units/:id/detach` | back to `IN_STOCK`, stock += 1 |
+| `POST` | `/item-units/:id/scrap` | `{ "reason": "cracked head" }`, stock -= 1 |
+
+Selling a SERIAL item requires the exact serials for the line:
+
+```bash
+curl -X POST http://localhost:3000/transactions \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"type":"SELL","customerId":3,"paymentMethod":"CASH",
+       "items":[{"itemId":1,"quantity":1,"unitPrice":4500,"unitSerials":["ENG-001"]}]}'
+```
+
+`GET /items/:id/availability` reports `trackingMode`, `inStockUnits` and `drift`
+(`stockQuantity - inStockUnits`). Switching `QUANTITY → SERIAL` requires stock 0; switching
+`SERIAL → QUANTITY` requires every unit to be sold or scrapped.
+
 Run the new migrations before deploying: `npx prisma migrate deploy` (the Docker entrypoint does
 this automatically).
 
