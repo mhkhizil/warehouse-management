@@ -111,7 +111,23 @@ export class ItemRepository implements IItemRepository {
   async findWithFilters(
     filter: ItemFilter,
   ): Promise<{ items: Item[]; total: number }> {
-    const { name, brand, type, isSellable, skip = 0, take = 10 } = filter;
+    const {
+      name,
+      brand,
+      type,
+      isSellable,
+      parentItemId,
+      topLevelOnly,
+      skip = 0,
+      take = 10,
+    } = filter;
+
+    let parentFilter: Prisma.ItemWhereInput['parentItemId'] | undefined;
+    if (topLevelOnly) {
+      parentFilter = null;
+    } else if (parentItemId !== undefined) {
+      parentFilter = parentItemId;
+    }
 
     const where: Prisma.ItemWhereInput = {
       isDeleted: false, // Only return non-deleted items
@@ -125,6 +141,7 @@ export class ItemRepository implements IItemRepository {
         type: { contains: type, mode: Prisma.QueryMode.insensitive },
       }),
       ...(isSellable !== undefined && { isSellable }),
+      ...(parentFilter !== undefined && { parentItemId: parentFilter }),
     };
 
     const [items, total] = await Promise.all([

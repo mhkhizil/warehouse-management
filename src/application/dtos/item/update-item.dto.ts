@@ -1,6 +1,7 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { CreateItemDto } from './create-item.dto';
-import { IsOptional, IsNumber, IsPositive } from 'class-validator';
+import { IsEnum, IsOptional, IsNumber, IsPositive } from 'class-validator';
+import { ItemTrackingMode } from '../../../generated/prisma/client';
 
 export class UpdateItemDto extends PartialType(CreateItemDto) {
   @ApiProperty({
@@ -12,4 +13,15 @@ export class UpdateItemDto extends PartialType(CreateItemDto) {
   @IsNumber()
   @IsPositive()
   stockQuantity?: number;
+
+  @ApiProperty({
+    description:
+      'How the item stock is tracked: QUANTITY (aggregate count) or SERIAL (individual units)',
+    enum: ItemTrackingMode,
+    example: ItemTrackingMode.SERIAL,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(ItemTrackingMode)
+  trackingMode?: ItemTrackingMode;
 }

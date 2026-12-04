@@ -1,0 +1,65 @@
+name: warehouse-management
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-warehouse}
+    ports:
+      # published so you can run `npm run db:seed` from the host
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      target: production
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-3000}
+      # Inside compose the API talks to the `db` service.
+      # For a managed/external database, replace this line with:
+      #   DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-warehouse}?schema=public
+      # optional: direct (non-pooled) URL used by migrations if DATABASE_URL is pooled
+      DIRECT_URL: ${DIRECT_URL:-}
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (copy .env.example)}"
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      CSRF_SECRET: ${CSRF_SECRET:-change-me-in-production}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      # optional: debt-alert pushes are skipped when these are empty
+      PUSHER_APP_ID: ${PUSHER_APP_ID:-}
+      PUSHER_KEY: ${PUSHER_KEY:-}
+      PUSHER_SECRET: ${PUSHER_SECRET:-}
+      PUSHER_CLUSTER: ${PUSHER_CLUSTER:-}
+      # optional: only used if S3Service is enabled
+      AWS_S3_ACCESS_KEY: ${AWS_S3_ACCESS_KEY:-}
+      AWS_S3_KEY_SECRET: ${AWS_S3_KEY_SECRET:-}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+      S3_UPLOAD_REGION: ${S3_UPLOAD_REGION:-}
+      # run `prisma migrate deploy` on startup (see docker/entrypoint.sh)
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    ports:
+      - '${API_PORT:-3000}:${PORT:-3000}'
+    volumes:
+      # profile images written by LocalFileUploadService
+      - uploads:/app/uploads
+
+volumes:
+  db-data:
+  uploads:

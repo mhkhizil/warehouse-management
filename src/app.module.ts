@@ -15,6 +15,8 @@ import { SuppliersModule } from './application/module/suppliers.module';
 import { RefundsModule } from './application/module/refunds.module';
 import { FinancialReportsModule } from './application/module/financial-reports.module';
 import { PaymentAccountsModule } from './application/module/payment-accounts.module';
+import { StockMovementsModule } from './application/module/stock-movements.module';
+import { ItemUnitsModule } from './application/module/item-units.module';
 import { CsrfModule } from './core/common/module/csrf.module';
 import { CsrfMiddleware } from './core/common/middleware/csrf.middleware';
 import { CsrfGuard } from './core/common/guard/csrf.guard';
@@ -34,6 +36,8 @@ import { DebtAlertModule } from './core/common/pusher/DebtAlertModule';
     RefundsModule,
     FinancialReportsModule,
     PaymentAccountsModule,
+    StockMovementsModule,
+    ItemUnitsModule,
     CsrfModule,
     DebtAlertModule,
     ThrottlerModule.forRoot([

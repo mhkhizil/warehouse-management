@@ -11,6 +11,9 @@ import { DebtRepository } from './debt.repository';
 // import { ReportRepository } from './report.repository';
 import { SupplierRepository } from './supplier.repository';
 import { SupplierDebtRepository } from './supplier-debt.repository';
+import { ItemComponentRepository } from './item-component.repository';
+import { StockMovementRepository } from './stock-movement.repository';
+import { ItemUnitRepository } from './item-unit.repository';
 import {
   USER_REPOSITORY,
   STAFF_REPOSITORY,
@@ -23,6 +26,9 @@ import {
   REPORT_REPOSITORY,
   SUPPLIER_REPOSITORY,
   SUPPLIER_DEBT_REPOSITORY,
+  ITEM_COMPONENT_REPOSITORY,
+  STOCK_MOVEMENT_REPOSITORY,
+  ITEM_UNIT_REPOSITORY,
 } from '../../../domain/constants/repository.tokens';
 
 const repositories = [
@@ -37,6 +43,9 @@ const repositories = [
   // { provide: REPORT_REPOSITORY, useClass: ReportRepository },
   { provide: SUPPLIER_REPOSITORY, useClass: SupplierRepository },
   { provide: SUPPLIER_DEBT_REPOSITORY, useClass: SupplierDebtRepository },
+  { provide: ITEM_COMPONENT_REPOSITORY, useClass: ItemComponentRepository },
+  { provide: STOCK_MOVEMENT_REPOSITORY, useClass: StockMovementRepository },
+  { provide: ITEM_UNIT_REPOSITORY, useClass: ItemUnitRepository },
 ];
 
 @Module({

@@ -6,6 +6,10 @@ export type ItemFilter = {
   brand?: string;
   type?: string;
   isSellable?: boolean;
+  /** Exact parent filter. Use null to fetch only top-level items. */
+  parentItemId?: number | null;
+  /** Convenience flag equivalent to parentItemId: null */
+  topLevelOnly?: boolean;
   skip?: number;
   take?: number;
 };

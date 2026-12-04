@@ -27,10 +27,19 @@ import { DeleteItemUseCase } from '../use-cases/item/delete-item.use-case';
 import { GetItemUseCase } from '../use-cases/item/get-item.use-case';
 import { ListItemsUseCase } from '../use-cases/item/list-items.use-case';
 import { UpdateItemUseCase } from '../use-cases/item/update-item.use-case';
+import { AddItemComponentUseCase } from '../use-cases/item-component/add-item-component.use-case';
+import { GetItemAvailabilityUseCase } from '../use-cases/item-component/get-item-availability.use-case';
+import { ListItemComponentsUseCase } from '../use-cases/item-component/list-item-components.use-case';
+import { RemoveItemComponentUseCase } from '../use-cases/item-component/remove-item-component.use-case';
 import { ApiResponseDto } from '../dtos/common/api-response.dto';
 import { CreateItemDto } from '../dtos/item/create-item.dto';
 import { UpdateItemDto } from '../dtos/item/update-item.dto';
 import { ItemResponseDto } from '../dtos/item/item-response.dto';
+import {
+  AddItemComponentDto,
+  ItemAvailabilityResponseDto,
+  ItemComponentResponseDto,
+} from '../dtos/item/item-component.dto';
 import {
   PaginationQueryDto,
   PaginatedResponseDto,
@@ -49,6 +58,10 @@ export class ItemsController {
     private readonly getItemUseCase: GetItemUseCase,
     private readonly listItemsUseCase: ListItemsUseCase,
     private readonly updateItemUseCase: UpdateItemUseCase,
+    private readonly addItemComponentUseCase: AddItemComponentUseCase,
+    private readonly listItemComponentsUseCase: ListItemComponentsUseCase,
+    private readonly removeItemComponentUseCase: RemoveItemComponentUseCase,
+    private readonly getItemAvailabilityUseCase: GetItemAvailabilityUseCase,
   ) {}
 
   @Post()
@@ -98,6 +111,18 @@ export class ItemsController {
     enum: ['true', 'false'],
     description: 'Filter by whether item can be sold',
   })
+  @ApiQuery({
+    name: 'parentItemId',
+    required: false,
+    type: 'number',
+    description: 'Filter by exact parent item ID',
+  })
+  @ApiQuery({
+    name: 'topLevelOnly',
+    required: false,
+    enum: ['true', 'false'],
+    description: 'Only return items without a parent item',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Items retrieved successfully',
@@ -113,6 +138,8 @@ export class ItemsController {
     @Query('brand') brand?: string,
     @Query('type') type?: string,
     @Query('isSellable') isSellable?: string,
+    @Query('parentItemId') parentItemId?: string,
+    @Query('topLevelOnly') topLevelOnly?: string,
   ): Promise<ApiResponseDto<PaginatedResponseDto<ItemResponseDto>>> {
     const filter = {
       skip: paginationQuery.skip,
@@ -126,6 +153,8 @@ export class ItemsController {
           : isSellable === 'false'
             ? false
             : undefined,
+      parentItemId: parentItemId ? Number(parentItemId) : undefined,
+      topLevelOnly: topLevelOnly === 'true' ? true : undefined,
     };
 
     const { items, total } = await this.listItemsUseCase.execute(filter);
@@ -245,6 +274,144 @@ export class ItemsController {
     return ApiResponseDto.success(
       subItemDtos,
       'Sub-items retrieved successfully',
+    );
+  }
+
+  @Post(':id/components')
+  @UseGuards(JwtGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Add a component to an item bill of materials' })
+  @ApiParam({ name: 'id', type: 'number', description: 'Parent item ID' })
+  @ApiBody({
+    type: AddItemComponentDto,
+    description: 'Component item to add to the bill of materials',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Component added successfully',
+    type: ItemComponentResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'Invalid input data, self reference, cyclic reference or component already added',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Parent item or component item not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Unauthorized access',
+  })
+  async addItemComponent(
+    @Param('id', ParseIntPipe) parentItemId: number,
+    @Body() addItemComponentDto: AddItemComponentDto,
+  ): Promise<ApiResponseDto<ItemComponentResponseDto>> {
+    const component = await this.addItemComponentUseCase.execute(
+      parentItemId,
+      addItemComponentDto,
+    );
+    return ApiResponseDto.success(
+      new ItemComponentResponseDto(component),
+      'Component added successfully',
+    );
+  }
+
+  @Get(':id/components')
+  @UseGuards(JwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get the bill of materials of an item' })
+  @ApiParam({ name: 'id', type: 'number', description: 'Parent item ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Components retrieved successfully',
+    type: [ItemComponentResponseDto],
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Parent item not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Unauthorized access',
+  })
+  async getItemComponents(
+    @Param('id', ParseIntPipe) parentItemId: number,
+  ): Promise<ApiResponseDto<ItemComponentResponseDto[]>> {
+    const components =
+      await this.listItemComponentsUseCase.execute(parentItemId);
+    return ApiResponseDto.success(
+      components.map((component) => new ItemComponentResponseDto(component)),
+      'Components retrieved successfully',
+    );
+  }
+
+  @Delete(':id/components/:componentItemId')
+  @UseGuards(JwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Remove a component from an item bill of materials',
+  })
+  @ApiParam({ name: 'id', type: 'number', description: 'Parent item ID' })
+  @ApiParam({
+    name: 'componentItemId',
+    type: 'number',
+    description: 'Component item ID',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Component removed successfully',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Parent item not found or component is not part of the item',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Unauthorized access',
+  })
+  async removeItemComponent(
+    @Param('id', ParseIntPipe) parentItemId: number,
+    @Param('componentItemId', ParseIntPipe) componentItemId: number,
+  ): Promise<ApiResponseDto<boolean>> {
+    const removed = await this.removeItemComponentUseCase.execute(
+      parentItemId,
+      componentItemId,
+    );
+    return ApiResponseDto.success(removed, 'Component removed successfully');
+  }
+
+  @Get(':id/availability')
+  @UseGuards(JwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Get the availability of an item including units buildable from its components',
+  })
+  @ApiParam({ name: 'id', type: 'number', description: 'Parent item ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Availability retrieved successfully',
+    type: ItemAvailabilityResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Parent item not found',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Unauthorized access',
+  })
+  async getItemAvailability(
+    @Param('id', ParseIntPipe) parentItemId: number,
+  ): Promise<ApiResponseDto<ItemAvailabilityResponseDto>> {
+    const availability =
+      await this.getItemAvailabilityUseCase.execute(parentItemId);
+    return ApiResponseDto.success(
+      new ItemAvailabilityResponseDto(availability),
+      'Availability retrieved successfully',
     );
   }
 

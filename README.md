@@ -38,6 +38,10 @@
   `src/generated/prisma` (CommonJS output) and uses the PostgreSQL driver adapter
   (`@prisma/adapter-pg`). Connection URLs are configured in `prisma.config.ts`; the schema
   itself no longer declares `url`. `.env` is loaded explicitly (`dotenv/config`).
+- **Hosted Postgres (Supabase/Neon)**: no extra Supabase keys are involved — it is just
+  `DATABASE_URL`. If you use a connection pooler, keep the pooled URL (`:6543` on Supabase)
+  in `DATABASE_URL` for the app and set `DIRECT_URL` (`:5432`) so migrations bypass the
+  pooler. Supabase URLs need `?sslmode=require`. See `.env.example`.
 - **Tests**: [Vitest](https://vitest.dev) with SWC (`vitest.config.mts`), because NestJS 12
   ships ESM-only packages that the Jest CommonJS runtime cannot load.
 - **Linting**: ESLint 10 flat config (`eslint.config.mjs`).
@@ -67,6 +71,110 @@ $ npm run start:dev
 # production mode
 $ npm run start:prod
 ```
+
+## Bill of materials & assemblies (BOM)
+
+A parent item (e.g. a complete engine) declares the components it is built from. `quantity` is
+per **one** parent unit; `isOptional` components are only consumed when explicitly requested.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/items/:id/components` | add a component (`componentItemId`, `quantity` default 1, `isOptional`, `sortOrder`) |
+| `GET` | `/items/:id/components` | list components with their on-hand stock |
+| `DELETE` | `/items/:id/components/:componentItemId` | detach a component |
+| `GET` | `/items/:id/availability` | on hand, buildable-from-parts, effective available |
+| `POST` | `/stock-movements/assemble` | consume components → produce parent units |
+| `POST` | `/stock-movements/disassemble` | consume parent units → return components to stock |
+| `GET` | `/stock-movements` | movement history (`type`, `parentItemId`, pagination) |
+| `GET` | `/stock-movements/:id` | one movement with its lines |
+
+```bash
+# engine = 4 pistons + 1 cylinder head (head is optional)
+curl -X POST http://localhost:3000/items/1/components \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"componentItemId": 11, "quantity": 4}'
+
+# build 2 engines from loose parts (fails with 400 if any component is short)
+curl -X POST http://localhost:3000/stock-movements/assemble \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"parentItemId": 1, "quantity": 2, "note": "shop order 42"}'
+
+# pull the head out of 1 engine and put it back into loose stock
+curl -X POST http://localhost:3000/stock-movements/disassemble \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"parentItemId": 1, "quantity": 1}'
+
+# only parents / only children
+curl "http://localhost:3000/items?topLevelOnly=true" -H "Authorization: Bearer $TOKEN"
+curl "http://localhost:3000/items?parentItemId=1" -H "Authorization: Bearer $TOKEN"
+```
+
+Guarantees:
+
+- assemble/disassemble run in a single DB transaction; stock rows are decremented with a
+  `quantity >= n` guard so concurrent movements can never drive stock negative;
+- a component that would create a circular item hierarchy (`A → B → A`) is rejected, both when
+  editing `parentItemId` and when adding a BOM line;
+- stock only ever moves through these endpoints — selling still decrements the item that was
+  actually sold, so a parent and its parts stay independent until you assemble/disassemble.
+
+### Serialized units (opt-in: `trackingMode: "SERIAL"`)
+
+High-value items (engines, gearboxes) can track one row per physical unit. Stock quantity is kept
+in sync by these operations (receive/scrap/install/detach move it; selling moves it as before).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/items/:id/units` | receive units, `{ "serials": ["ENG-001"] }` (item must be SERIAL; stock += n) |
+| `GET` | `/items/:id/units?status=IN_STOCK` | list units |
+| `GET` | `/item-units/:id` | unit detail |
+| `POST` | `/item-units/:id/install` | `{ "parentUnitId": 12 }` — component must be in that parent's BOM; stock -= 1 |
+| `POST` | `/item-units/:id/detach` | back to `IN_STOCK`, stock += 1 |
+| `POST` | `/item-units/:id/scrap` | `{ "reason": "cracked head" }`, stock -= 1 |
+
+Selling a SERIAL item requires the exact serials for the line:
+
+```bash
+curl -X POST http://localhost:3000/transactions \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"type":"SELL","customerId":3,"paymentMethod":"CASH",
+       "items":[{"itemId":1,"quantity":1,"unitPrice":4500,"unitSerials":["ENG-001"]}]}'
+```
+
+`GET /items/:id/availability` reports `trackingMode`, `inStockUnits` and `drift`
+(`stockQuantity - inStockUnits`). Switching `QUANTITY → SERIAL` requires stock 0; switching
+`SERIAL → QUANTITY` requires every unit to be sold or scrapped.
+
+Run the new migrations before deploying: `npx prisma migrate deploy` (the Docker entrypoint does
+this automatically).
+
+## Docker
+
+Build and run the API together with PostgreSQL:
+
+```bash
+$ cp .env.example .env     # set at least JWT_SECRET_KEY (and PUSHER_* if you use debt alerts)
+$ docker compose up --build
+```
+
+- API: http://localhost:3000 · Swagger UI: http://localhost:3000/api
+- `db` is PostgreSQL 18 with a named volume; `api` waits for its healthcheck, applies
+  pending migrations (`prisma migrate deploy`) and then starts `node dist/main.js`.
+  Set `RUN_MIGRATIONS=false` to start without touching the schema.
+- Inside Compose the API connects to the `db` service: `DATABASE_URL` is built from
+  `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB`. For an external database set
+  `DOCKER_DATABASE_URL` (a `.env` value like `DATABASE_URL=...localhost...` is for
+  running the app directly on the host, not inside the container).
+- Uploaded profile images persist in the `uploads` volume (`/app/uploads`).
+- Build the image alone: `docker build -t wms-api .`
+- Seed demo data from the host (the DB port is published):
+
+```bash
+$ DATABASE_URL='postgresql://postgres:postgres@localhost:5432/warehouse?schema=public' npm run db:seed
+```
+
+`NODE_ENV=production` in the container marks cookies `Secure`, so use HTTPS in front of it
+— or set `NODE_ENV=development` for throwaway local HTTP testing.
 
 ## Test
 

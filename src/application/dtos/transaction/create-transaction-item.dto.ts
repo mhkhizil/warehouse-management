@@ -10,6 +10,7 @@ import {
   IsBoolean,
   IsString,
   IsDateString,
+  IsArray,
   ValidateIf,
 } from 'class-validator';
 
@@ -61,6 +62,18 @@ export class CreateTransactionItemDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   totalAmount?: number;
+
+  @ApiProperty({
+    description:
+      'Serial numbers of the sold units (required for SERIAL-tracked items)',
+    type: [String],
+    example: ['SN-0001', 'SN-0002'],
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  unitSerials?: string[];
 
   // Warranty fields (optional)
   @ApiProperty({

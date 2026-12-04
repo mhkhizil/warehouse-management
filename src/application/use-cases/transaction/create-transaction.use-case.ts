@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Transaction, TransactionType, PaymentMethod } from '../../../generated/prisma/client';
+import { Transaction, TransactionType, PaymentMethod, ItemTrackingMode, ItemUnitStatus } from '../../../generated/prisma/client';
 import {
   TRANSACTION_REPOSITORY,
   TRANSACTION_ITEM_REPOSITORY,
@@ -15,6 +15,7 @@ import {
   DEBT_REPOSITORY,
   SUPPLIER_REPOSITORY,
   SUPPLIER_DEBT_REPOSITORY,
+  ITEM_UNIT_REPOSITORY,
 } from '../../../domain/constants/repository.tokens';
 import { ITransactionRepository } from '../../../domain/interfaces/repositories/transaction.repository.interface';
 import { ITransactionItemRepository } from '../../../domain/interfaces/repositories/transaction-item.repository.interface';
@@ -24,6 +25,7 @@ import { ICustomerRepository } from '../../../domain/interfaces/repositories/cus
 import { IDebtRepository } from '../../../domain/interfaces/repositories/debt.repository.interface';
 import { ISupplierRepository } from '../../../domain/interfaces/repositories/supplier.repository.interface';
 import { ISupplierDebtRepository } from '../../../domain/interfaces/repositories/supplier-debt.repository.interface';
+import { IItemUnitRepository } from '../../../domain/interfaces/repositories/item-unit.repository.interface';
 import { CreateTransactionDto } from '../../dtos/transaction/create-transaction.dto';
 import { PrismaService } from '../../../infrastructure/persistence/prisma/prisma.service';
 
@@ -49,6 +51,8 @@ export class CreateTransactionUseCase {
     @Inject(SUPPLIER_DEBT_REPOSITORY)
     private readonly supplierDebtRepository: ISupplierDebtRepository,
     private readonly prisma: PrismaService,
+    @Inject(ITEM_UNIT_REPOSITORY)
+    private readonly itemUnitRepository: IItemUnitRepository,
   ) {}
 
   async execute(
@@ -151,6 +155,11 @@ export class CreateTransactionUseCase {
             throw new BadRequestException(
               `Not enough stock for item ${item.name}. Requested: ${itemDto.quantity}, Available: ${stock.quantity}`,
             );
+          }
+
+          // SERIAL-tracked items can only be sold by naming the exact units
+          if (item.trackingMode === ItemTrackingMode.SERIAL) {
+            await this.validateSerialUnits(item, itemDto);
           }
 
           const totalAmount =
@@ -321,6 +330,45 @@ export class CreateTransactionUseCase {
         data: transactionItemsData,
       });
 
+      // Serial-aware selling: link the sold units to their transaction lines
+      const serialLines = validatedItems.filter(
+        (item) => Array.isArray(item.unitSerials) && item.unitSerials.length > 0,
+      );
+      if (serialLines.length > 0) {
+        const createdTransactionItems = await tx.transactionItem.findMany({
+          where: { transactionId: transaction.id },
+        });
+        const claimedLineIds = new Set<number>();
+
+        for (const line of serialLines) {
+          const transactionItem = createdTransactionItems.find(
+            (candidate) =>
+              !claimedLineIds.has(candidate.id) &&
+              candidate.itemId === line.itemId,
+          );
+
+          if (!transactionItem) {
+            throw new BadRequestException(
+              `Could not resolve the persisted transaction line for item with ID ${line.itemId}`,
+            );
+          }
+          claimedLineIds.add(transactionItem.id);
+
+          const markedCount =
+            await this.itemUnitRepository.markSoldBySerials(
+              line.itemId,
+              line.unitSerials,
+              transactionItem.id,
+            );
+
+          if (markedCount !== line.quantity) {
+            throw new BadRequestException(
+              `Expected to mark ${line.quantity} serialized unit(s) of item with ID ${line.itemId} as sold, but marked ${markedCount}. Transaction rolled back.`,
+            );
+          }
+        }
+      }
+
       // Batch update stock quantities
       await Promise.all(
         stockUpdates.map((update) =>
@@ -402,6 +450,53 @@ export class CreateTransactionUseCase {
         transactionItems,
       } as Transaction;
     });
+  }
+
+  /**
+   * Ensure a SERIAL-tracked item is sold by naming exactly `quantity`
+   * distinct units that currently exist for the item and are IN_STOCK.
+   */
+  private async validateSerialUnits(
+    item: { id: number; name: string },
+    itemDto: { itemId: number; quantity: number; unitSerials?: string[] },
+  ): Promise<void> {
+    const unitSerials = itemDto.unitSerials;
+
+    if (!unitSerials || unitSerials.length !== itemDto.quantity) {
+      throw new BadRequestException(
+        `Item ${item.name} is serial-tracked: exactly ${itemDto.quantity} unit serial number(s) are required`,
+      );
+    }
+
+    const duplicates = unitSerials.filter(
+      (serial, index) => unitSerials.indexOf(serial) !== index,
+    );
+    if (duplicates.length > 0) {
+      throw new BadRequestException(
+        `Duplicate serial number(s) for item ${item.name}: ${[...new Set(duplicates)].join(', ')}`,
+      );
+    }
+
+    const units = await this.itemUnitRepository.findBySerials(
+      itemDto.itemId,
+      unitSerials,
+    );
+
+    const availableSerials = new Set(
+      units
+        .filter((unit) => unit.status === ItemUnitStatus.IN_STOCK)
+        .map((unit) => unit.serialNumber),
+    );
+
+    const offendingSerials = unitSerials.filter(
+      (serial) => !availableSerials.has(serial),
+    );
+
+    if (offendingSerials.length > 0) {
+      throw new BadRequestException(
+        `Serial number(s) not available for item ${item.name}: ${offendingSerials.join(', ')}`,
+      );
+    }
   }
 
   /**
