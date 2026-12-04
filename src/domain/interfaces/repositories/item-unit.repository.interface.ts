@@ -22,6 +22,21 @@ export interface IItemUnitRepository {
       remarks?: string | null;
     },
   ): Promise<ItemUnit>;
+  /**
+   * Conditional state transition: applies only when the unit is currently in one
+   * of `from`. Returns false when the guard fails (concurrent change), so the
+   * caller can roll back instead of acting twice.
+   */
+  transitionStatus(
+    id: number,
+    from: ItemUnitStatus[],
+    data: {
+      status: ItemUnitStatus;
+      parentUnitId?: number | null;
+      soldTransactionItemId?: number | null;
+      remarks?: string | null;
+    },
+  ): Promise<boolean>;
   markSoldBySerials(
     itemId: number,
     serials: string[],

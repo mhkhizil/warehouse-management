@@ -114,4 +114,22 @@ export class ItemUnitRepository implements IItemUnitRepository {
 
     return result.count;
   }
+
+  async transitionStatus(
+    id: number,
+    from: ItemUnitStatus[],
+    data: {
+      status: ItemUnitStatus;
+      parentUnitId?: number | null;
+      soldTransactionItemId?: number | null;
+      remarks?: string | null;
+    },
+  ): Promise<boolean> {
+    const result = await this.prisma.itemUnit.updateMany({
+      where: { id, status: { in: from } },
+      data,
+    });
+
+    return result.count === 1;
+  }
 }

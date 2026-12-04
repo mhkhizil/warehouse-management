@@ -58,6 +58,7 @@ describe('CreateTransactionUseCase serial-aware selling', () => {
           .fn()
           .mockResolvedValue([{ id: 7, itemId: 1, quantity: 5 }]),
         update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       transaction: {
         create: vi.fn().mockResolvedValue({ id: 100, type: 'SELL' }),
@@ -147,9 +148,9 @@ describe('CreateTransactionUseCase serial-aware selling', () => {
       ['SN-1', 'SN-2'],
       500,
     );
-    expect(tx.stock.update).toHaveBeenCalledWith({
-      where: { id: 7 },
-      data: { quantity: 3 },
+    expect(tx.stock.updateMany).toHaveBeenCalledWith({
+      where: { id: 7, quantity: { gte: 2 } },
+      data: { quantity: { decrement: 2 } },
     });
   });
 

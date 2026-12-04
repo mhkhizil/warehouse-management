@@ -91,6 +91,40 @@ export class StockRepository implements IStockRepository {
     });
   }
 
+  /**
+   * Atomic relative update. The `quantity >= |delta|` guard (for decrements)
+   * means two concurrent callers can never lose an update or push stock below
+   * zero — the loser gets `null` and can retry with fresh data.
+   */
+  async incrementQuantity(id: number, delta: number): Promise<Stock | null> {
+    if (delta === 0) {
+      return this.prisma.stock.findUnique({
+        where: { id },
+        include: { item: true },
+      });
+    }
+
+    const result = await this.prisma.stock.updateMany({
+      where:
+        delta > 0
+          ? { id }
+          : { id, quantity: { gte: Math.abs(delta) } },
+      data: {
+        quantity: { increment: delta },
+        ...(delta > 0 && { lastRefilled: new Date() }),
+      },
+    });
+
+    if (result.count === 0) {
+      return null;
+    }
+
+    return this.prisma.stock.findUnique({
+      where: { id },
+      include: { item: true },
+    });
+  }
+
   async findLowStock(threshold?: number): Promise<Stock[]> {
     return this.prisma.stock.findMany({
       where: {

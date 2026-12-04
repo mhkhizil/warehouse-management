@@ -35,12 +35,22 @@ export class DetachUnitUseCase {
     }
 
     return await this.prisma.$transaction(async (tx) => {
-      const updated = await this.itemUnitRepository.updateUnit(unit.id, {
-        status: ItemUnitStatus.IN_STOCK,
-        parentUnitId: null,
-      });
+      const transitioned = await this.itemUnitRepository.transitionStatus(
+        unit.id,
+        [ItemUnitStatus.INSTALLED],
+        { status: ItemUnitStatus.IN_STOCK, parentUnitId: null },
+      );
+
+      if (!transitioned) {
+        throw new BadRequestException(
+          `Item unit with ID ${unit.id} was modified concurrently; please retry`,
+        );
+      }
 
       await incrementStock(tx, unit.itemId, 1);
+
+      const updated =
+        (await this.itemUnitRepository.findById(unit.id)) ?? unit;
 
       this.logger.log(`Unit ${unit.id} (${unit.serialNumber}) detached`);
       return updated;

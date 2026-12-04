@@ -38,10 +38,17 @@ export class ScrapUnitUseCase {
     const remarks = this.mergeRemarks(unit.remarks, dto.reason);
 
     return await this.prisma.$transaction(async (tx) => {
-      const updated = await this.itemUnitRepository.updateUnit(unit.id, {
-        status: ItemUnitStatus.SCRAPPED,
-        remarks,
-      });
+      const transitioned = await this.itemUnitRepository.transitionStatus(
+        unit.id,
+        [ItemUnitStatus.IN_STOCK],
+        { status: ItemUnitStatus.SCRAPPED, remarks },
+      );
+
+      if (!transitioned) {
+        throw new BadRequestException(
+          `Item unit with ID ${unit.id} was modified concurrently; please retry`,
+        );
+      }
 
       await decrementStockGuarded(
         tx,
@@ -49,6 +56,9 @@ export class ScrapUnitUseCase {
         1,
         `Insufficient stock for item ${unit.itemId}; cannot scrap unit ${unit.serialNumber}`,
       );
+
+      const updated =
+        (await this.itemUnitRepository.findById(unit.id)) ?? unit;
 
       this.logger.log(`Unit ${unit.id} (${unit.serialNumber}) scrapped`);
       return updated;
