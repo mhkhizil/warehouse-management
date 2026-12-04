@@ -25,7 +25,7 @@ const buildItem = (trackingMode: ItemTrackingMode) => ({
 const buildUnit = (serial: string, status: ItemUnitStatus) => ({
   id: 1,
   itemId: 1,
-  serial,
+  serialNumber: serial,
   status,
   parentUnitId: null,
   soldTransactionItemId: null,

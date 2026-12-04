@@ -485,7 +485,7 @@ export class CreateTransactionUseCase {
     const availableSerials = new Set(
       units
         .filter((unit) => unit.status === ItemUnitStatus.IN_STOCK)
-        .map((unit) => unit.serial),
+        .map((unit) => unit.serialNumber),
     );
 
     const offendingSerials = unitSerials.filter(

@@ -16,6 +16,7 @@ import {
   DEBT_REPOSITORY,
   SUPPLIER_DEBT_REPOSITORY,
   SUPPLIER_REPOSITORY,
+  ITEM_UNIT_REPOSITORY,
 } from '../../domain/constants/repository.tokens';
 import { TransactionRepository } from '../../infrastructure/persistence/repositories/transaction.repository';
 import { SuppliersModule } from './suppliers.module';
@@ -37,6 +38,7 @@ import { PrismaService } from '../../infrastructure/persistence/prisma/prisma.se
         supplierRepo,
         supplierDebtRepo,
         prisma,
+        itemUnitRepo,
       ) => {
         console.log(
           'Creating CreateTransactionUseCase with supplier repo:',
@@ -52,6 +54,7 @@ import { PrismaService } from '../../infrastructure/persistence/prisma/prisma.se
           supplierRepo,
           supplierDebtRepo,
           prisma,
+          itemUnitRepo,
         );
       },
       inject: [
@@ -64,6 +67,7 @@ import { PrismaService } from '../../infrastructure/persistence/prisma/prisma.se
         SUPPLIER_REPOSITORY,
         SUPPLIER_DEBT_REPOSITORY,
         PrismaService,
+        ITEM_UNIT_REPOSITORY,
       ],
     },
     {
