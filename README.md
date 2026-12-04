@@ -72,6 +72,55 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
+## Bill of materials & assemblies (BOM)
+
+A parent item (e.g. a complete engine) declares the components it is built from. `quantity` is
+per **one** parent unit; `isOptional` components are only consumed when explicitly requested.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/items/:id/components` | add a component (`componentItemId`, `quantity` default 1, `isOptional`, `sortOrder`) |
+| `GET` | `/items/:id/components` | list components with their on-hand stock |
+| `DELETE` | `/items/:id/components/:componentItemId` | detach a component |
+| `GET` | `/items/:id/availability` | on hand, buildable-from-parts, effective available |
+| `POST` | `/stock-movements/assemble` | consume components → produce parent units |
+| `POST` | `/stock-movements/disassemble` | consume parent units → return components to stock |
+| `GET` | `/stock-movements` | movement history (`type`, `parentItemId`, pagination) |
+| `GET` | `/stock-movements/:id` | one movement with its lines |
+
+```bash
+# engine = 4 pistons + 1 cylinder head (head is optional)
+curl -X POST http://localhost:3000/items/1/components \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"componentItemId": 11, "quantity": 4}'
+
+# build 2 engines from loose parts (fails with 400 if any component is short)
+curl -X POST http://localhost:3000/stock-movements/assemble \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"parentItemId": 1, "quantity": 2, "note": "shop order 42"}'
+
+# pull the head out of 1 engine and put it back into loose stock
+curl -X POST http://localhost:3000/stock-movements/disassemble \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"parentItemId": 1, "quantity": 1}'
+
+# only parents / only children
+curl "http://localhost:3000/items?topLevelOnly=true" -H "Authorization: Bearer $TOKEN"
+curl "http://localhost:3000/items?parentItemId=1" -H "Authorization: Bearer $TOKEN"
+```
+
+Guarantees:
+
+- assemble/disassemble run in a single DB transaction; stock rows are decremented with a
+  `quantity >= n` guard so concurrent movements can never drive stock negative;
+- a component that would create a circular item hierarchy (`A → B → A`) is rejected, both when
+  editing `parentItemId` and when adding a BOM line;
+- stock only ever moves through these endpoints — selling still decrements the item that was
+  actually sold, so a parent and its parts stay independent until you assemble/disassemble.
+
+Run the new migrations before deploying: `npx prisma migrate deploy` (the Docker entrypoint does
+this automatically).
+
 ## Docker
 
 Build and run the API together with PostgreSQL:

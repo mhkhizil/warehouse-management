@@ -117,9 +117,68 @@ model Item {
   transactionItems TransactionItem[]
   reportsAsMostSold Report[] // Add this relation field for reports
   exchangeItems ExchangeItem[]
+  components ItemComponent[] @relation("ItemComponentParent") // parts this item is built from (BOM)
+  usedAsComponentIn ItemComponent[] @relation("ItemComponentComponent") // items that use this as a part
+  stockMovementsAsParent StockMovement[] @relation("StockMovementParent")
+  stockMovementLines StockMovementLine[] @relation("StockMovementComponent")
   isDeleted     Boolean   @default(false) // Flag for soft delete
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+// Bill of materials: which component items a parent item is composed of.
+// `quantity` is per ONE parent unit (e.g. 4 pistons per engine).
+model ItemComponent {
+  id              Int      @id @default(autoincrement())
+  parentItemId    Int
+  parentItem      Item     @relation("ItemComponentParent", fields: [parentItemId], references: [id], onDelete: Cascade)
+  componentItemId Int
+  componentItem   Item     @relation("ItemComponentComponent", fields: [componentItemId], references: [id], onDelete: Restrict)
+  quantity        Int      @default(1)
+  isOptional      Boolean  @default(false) // only consumed when explicitly requested
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([parentItemId, componentItemId])
+  @@index([componentItemId])
+}
+
+// Assemble (parts -> parent) or disassemble (parent -> parts) stock movement
+enum StockMoveType {
+  ASSEMBLE
+  DISASSEMBLE
+}
+
+model StockMovement {
+  id           Int           @id @default(autoincrement())
+  type         StockMoveType
+  parentItemId Int
+  parentItem   Item          @relation("StockMovementParent", fields: [parentItemId], references: [id])
+  quantity     Int // number of parent units assembled/disassembled
+  parentUnitId Int? // reserved for serialized unit tracking (phase 3)
+  note         String?
+  createdBy    Int?
+  createdAt    DateTime      @default(now())
+  lines        StockMovementLine[]
+
+  @@index([parentItemId, createdAt])
+}
+
+model StockMovementLine {
+  id              Int           @id @default(autoincrement())
+  movementId      Int
+  movement        StockMovement @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  componentItemId Int
+  componentItem   Item          @relation("StockMovementComponent", fields: [componentItemId], references: [id])
+  quantity        Int // total component units moved (lineQuantity * parentQuantity)
+  stockId         Int?
+  quantityBefore  Int
+  quantityAfter   Int
+  createdAt       DateTime      @default(now())
+
+  @@index([movementId])
+  @@index([componentItemId])
 }
 
 // Customer model for storing customer information and debt

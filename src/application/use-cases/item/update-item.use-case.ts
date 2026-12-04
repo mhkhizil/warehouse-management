@@ -8,6 +8,7 @@ import { Item } from '../../../generated/prisma/client';
 import { IItemRepository } from '../../../domain/interfaces/repositories/item.repository.interface';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
 import { UpdateItemDto } from '../../dtos/item/update-item.dto';
+import { wouldCreateParentCycle } from './item-hierarchy.util';
 
 @Injectable()
 export class UpdateItemUseCase {
@@ -46,22 +47,19 @@ export class UpdateItemUseCase {
       updateItemDto.parentItemId &&
       updateItemDto.parentItemId !== item.parentItemId
     ) {
-      // Prevent circular references (item can't be its own parent)
-      if (updateItemDto.parentItemId === id) {
-        this.logger.warn('Item cannot be its own parent');
-        throw new BadRequestException('Item cannot be its own parent');
-      }
-
-      const parentItem = await this.itemRepository.findById(
-        updateItemDto.parentItemId,
-      );
-      if (!parentItem) {
+      // Prevent any circular reference (not just self-parenting): A -> B -> A
+      // would otherwise create an infinite hierarchy / BOM cycle.
+      if (
+        await wouldCreateParentCycle(
+          this.itemRepository,
+          updateItemDto.parentItemId,
+          id,
+        )
+      ) {
         this.logger.warn(
-          `Parent item with ID ${updateItemDto.parentItemId} not found`,
+          `Setting parent ${updateItemDto.parentItemId} on item ${id} would create a cycle`,
         );
-        throw new BadRequestException(
-          `Parent item with ID ${updateItemDto.parentItemId} not found`,
-        );
+        throw new BadRequestException('Item hierarchy cannot be circular');
       }
     }
 
