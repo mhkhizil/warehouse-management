@@ -72,10 +72,10 @@ import { PrismaService } from '../../infrastructure/persistence/prisma/prisma.se
     },
     {
       provide: DeleteTransactionUseCase,
-      useFactory: (transactionRepo) => {
-        return new DeleteTransactionUseCase(transactionRepo);
+      useFactory: (transactionRepo, prisma) => {
+        return new DeleteTransactionUseCase(transactionRepo, prisma);
       },
-      inject: [TRANSACTION_REPOSITORY],
+      inject: [TRANSACTION_REPOSITORY, PrismaService],
     },
     {
       provide: GetTransactionUseCase,

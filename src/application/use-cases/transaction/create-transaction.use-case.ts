@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Transaction, TransactionType, PaymentMethod, ItemTrackingMode, ItemUnitStatus } from '../../../generated/prisma/client';
+import { Prisma, Transaction, TransactionType, PaymentMethod, ItemTrackingMode, ItemUnitStatus } from '../../../generated/prisma/client';
 import {
   TRANSACTION_REPOSITORY,
   TRANSACTION_ITEM_REPOSITORY,
@@ -123,8 +123,18 @@ export class CreateTransactionUseCase {
       // Validate all items and calculate total amount
       let calculatedTotalAmount = 0;
       const validatedItems = [];
-      const stockUpdates = [];
-      const stocksToCreate = [];
+      // Relative stock changes per item, applied atomically at the end so that
+      // duplicate lines and concurrent transactions cannot oversell.
+      const stockDeltas = new Map<number, number>();
+      const stocksToCreate = new Map<
+        number,
+        {
+          itemId: number;
+          quantity: number;
+          refillAlert: boolean;
+          lastRefilled: Date | string;
+        }
+      >();
 
       for (const itemDto of createTransactionDto.items) {
         // Validate item exists
@@ -175,11 +185,11 @@ export class CreateTransactionUseCase {
             warrantyDescription: itemDto.warrantyDescription,
           });
 
-          // Prepare stock update
-          stockUpdates.push({
-            id: stock.id,
-            quantity: stock.quantity - itemDto.quantity,
-          });
+          // Aggregate the relative change per item (duplicate lines are summed)
+          stockDeltas.set(
+            itemDto.itemId,
+            (stockDeltas.get(itemDto.itemId) ?? 0) - itemDto.quantity,
+          );
         } else if (createTransactionDto.type === TransactionType.BUY) {
           // Find or prepare stock creation for BUY transactions
           const stock = stockMap.get(itemDto.itemId);
@@ -188,13 +198,17 @@ export class CreateTransactionUseCase {
 
           if (!stock) {
             // Prepare stock creation
-            const newStock = {
-              itemId: itemDto.itemId,
-              quantity: itemDto.quantity,
-              refillAlert: false,
-              lastRefilled: createTransactionDto.date || new Date(),
-            };
-            stocksToCreate.push(newStock);
+            const existingDraft = stocksToCreate.get(itemDto.itemId);
+            if (existingDraft) {
+              existingDraft.quantity += itemDto.quantity;
+            } else {
+              stocksToCreate.set(itemDto.itemId, {
+                itemId: itemDto.itemId,
+                quantity: itemDto.quantity,
+                refillAlert: false,
+                lastRefilled: createTransactionDto.date || new Date(),
+              });
+            }
 
             validatedItems.push({
               ...itemDto,
@@ -218,12 +232,11 @@ export class CreateTransactionUseCase {
               warrantyDescription: itemDto.warrantyDescription,
             });
 
-            // Prepare stock update
-            stockUpdates.push({
-              id: stock.id,
-              quantity: stock.quantity + itemDto.quantity,
-              lastRefilled: createTransactionDto.date || new Date(),
-            });
+            // Aggregate the relative change per item
+            stockDeltas.set(
+              itemDto.itemId,
+              (stockDeltas.get(itemDto.itemId) ?? 0) + itemDto.quantity,
+            );
           }
         }
 
@@ -260,22 +273,18 @@ export class CreateTransactionUseCase {
       });
 
       // Create missing stocks first (for BUY transactions)
-      const createdStocks = [];
-      if (stocksToCreate.length > 0) {
-        for (const stockData of stocksToCreate) {
-          const createdStock = await tx.stock.create({
-            data: stockData,
-          });
-          createdStocks.push(createdStock);
-        }
+      const createdStockIdByItem = new Map<number, number>();
+      for (const stockData of stocksToCreate.values()) {
+        const createdStock = await tx.stock.create({
+          data: stockData,
+        });
+        createdStockIdByItem.set(stockData.itemId, createdStock.id);
+      }
 
-        // Update validatedItems with new stock IDs
-        let createdStockIndex = 0;
-        for (let i = 0; i < validatedItems.length; i++) {
-          if (validatedItems[i].stockId === null) {
-            validatedItems[i].stockId = createdStocks[createdStockIndex].id;
-            createdStockIndex++;
-          }
+      // Update validatedItems with new stock IDs
+      for (const line of validatedItems) {
+        if (line.stockId === null) {
+          line.stockId = createdStockIdByItem.get(line.itemId) ?? null;
         }
       }
 
@@ -369,18 +378,8 @@ export class CreateTransactionUseCase {
         }
       }
 
-      // Batch update stock quantities
-      await Promise.all(
-        stockUpdates.map((update) =>
-          tx.stock.update({
-            where: { id: update.id },
-            data: {
-              quantity: update.quantity,
-              ...(update.lastRefilled && { lastRefilled: update.lastRefilled }),
-            },
-          }),
-        ),
-      );
+      // Apply aggregated stock changes atomically (guarded decrements)
+      await this.applyStockDeltas(tx, stockDeltas);
 
       // Create debt if needed
       let debt = null;
@@ -456,6 +455,74 @@ export class CreateTransactionUseCase {
    * Ensure a SERIAL-tracked item is sold by naming exactly `quantity`
    * distinct units that currently exist for the item and are IN_STOCK.
    */
+  /**
+   * Applies aggregated relative stock changes inside the caller's transaction.
+   * Decrements are guarded (`quantity >= take`) across stock rows, so two
+   * concurrent sales can never lose an update or drive stock negative — the
+   * loser gets a clear 400 and the whole transaction rolls back.
+   */
+  private async applyStockDeltas(
+    tx: Prisma.TransactionClient,
+    deltas: Map<number, number>,
+  ): Promise<void> {
+    for (const [itemId, delta] of deltas) {
+      if (delta === 0) {
+        continue;
+      }
+
+      const rows = await tx.stock.findMany({
+        where: { itemId },
+        orderBy: { id: 'asc' },
+      });
+
+      if (rows.length === 0) {
+        throw new NotFoundException(
+          `No stock found for item with ID ${itemId}`,
+        );
+      }
+
+      if (delta > 0) {
+        await tx.stock.update({
+          where: { id: rows[0].id },
+          data: { quantity: { increment: delta }, lastRefilled: new Date() },
+        });
+        continue;
+      }
+
+      let remaining = -delta;
+
+      for (const row of rows) {
+        if (remaining === 0) {
+          break;
+        }
+
+        const take = Math.min(row.quantity, remaining);
+        if (take <= 0) {
+          continue;
+        }
+
+        const result = await tx.stock.updateMany({
+          where: { id: row.id, quantity: { gte: take } },
+          data: { quantity: { decrement: take } },
+        });
+
+        if (result.count !== 1) {
+          throw new BadRequestException(
+            `Stock for item with ID ${itemId} changed while processing the transaction; please retry`,
+          );
+        }
+
+        remaining -= take;
+      }
+
+      if (remaining > 0) {
+        throw new BadRequestException(
+          `Not enough stock for item with ID ${itemId}: short by ${remaining}`,
+        );
+      }
+    }
+  }
+
   private async validateSerialUnits(
     item: { id: number; name: string },
     itemDto: { itemId: number; quantity: number; unitSerials?: string[] },

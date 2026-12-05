@@ -19,7 +19,7 @@ const installedUnit = {
 describe('DetachUnitUseCase', () => {
   let itemUnitRepository: {
     findById: ReturnType<typeof vi.fn>;
-    updateUnit: ReturnType<typeof vi.fn>;
+    transitionStatus: ReturnType<typeof vi.fn>;
   };
   let tx: {
     stock: {
@@ -33,12 +33,15 @@ describe('DetachUnitUseCase', () => {
 
   beforeEach(() => {
     itemUnitRepository = {
-      findById: vi.fn().mockResolvedValue(installedUnit),
-      updateUnit: vi.fn().mockResolvedValue({
-        ...installedUnit,
-        status: ItemUnitStatus.IN_STOCK,
-        parentUnitId: null,
-      }),
+      findById: vi
+        .fn()
+        .mockResolvedValueOnce(installedUnit)
+        .mockResolvedValueOnce({
+          ...installedUnit,
+          status: ItemUnitStatus.IN_STOCK,
+          parentUnitId: null,
+        }),
+      transitionStatus: vi.fn().mockResolvedValue(true),
     };
     tx = {
       stock: {
@@ -62,10 +65,11 @@ describe('DetachUnitUseCase', () => {
   it('returns the unit to stock and restocks the component item', async () => {
     const result = await useCase.execute(10);
 
-    expect(itemUnitRepository.updateUnit).toHaveBeenCalledWith(10, {
-      status: ItemUnitStatus.IN_STOCK,
-      parentUnitId: null,
-    });
+    expect(itemUnitRepository.transitionStatus).toHaveBeenCalledWith(
+      10,
+      [ItemUnitStatus.INSTALLED],
+      { status: ItemUnitStatus.IN_STOCK, parentUnitId: null },
+    );
     expect(tx.stock.update).toHaveBeenCalledWith({
       where: { id: 5 },
       data: { quantity: { increment: 1 }, lastRefilled: expect.any(Date) },

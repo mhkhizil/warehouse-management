@@ -3,10 +3,13 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'argon2';
 import { PrismaClient } from '../src/generated/prisma/client';
 import {
-  TransactionType,
+  ItemTrackingMode,
+  ItemUnitStatus,
   PaymentMethod,
-  RefundType,
   RefundStatus,
+  RefundType,
+  StockMoveType,
+  TransactionType,
 } from '../src/generated/prisma/client';
 
 const prisma = new PrismaClient({
@@ -939,6 +942,9 @@ async function main() {
     });
     console.log(`✅ Stock created for sub-item: ${subItem.name}`);
   }
+
+  // Item composition: BOM quantities, serialized engine units and demo movements
+  await seedItemComposition();
 
   // Create payment accounts
   console.log('💳 Creating payment accounts...');
@@ -4460,6 +4466,239 @@ async function main() {
     `🚨 Created ${supplierDueDebtTransactions.length} supplier due debt transactions`,
   );
   console.log(`🔄 Created ${refundTransactions.length} refund transactions`);
+}
+
+/**
+ * Phase 1-3 seed data: BOM quantities per parent item, serialized units for the
+ * engine bundle and one assemble/disassemble pair (net-zero) so the BOM,
+ * availability and stock-movement endpoints have realistic data.
+ *
+ * Idempotent per run:
+ * - BOM rows rely on @@unique([parentItemId, componentItemId]) + skipDuplicates
+ * - units are upserted on the (itemId, serialNumber) compound key
+ * - demo movements are skipped when the seed note already exists for the item
+ */
+async function seedItemComposition() {
+  console.log('🧩 Seeding item composition (BOM / serialized units / movements)...');
+
+  const SEED_MOVEMENT_NOTE = 'seed: demo assemble/disassemble';
+
+  const quantityOverrides: Array<{ match: RegExp; quantity: number }> = [
+    { match: /piston ring/i, quantity: 4 },
+    { match: /bearing/i, quantity: 4 },
+    { match: /valve spring/i, quantity: 8 },
+  ];
+
+  const quantityFor = (name: string) =>
+    quantityOverrides.find((rule) => rule.match.test(name))?.quantity ?? 1;
+
+  // ---- 1. BOM rows for every parent item that has children ----
+  const parents = await prisma.item.findMany({
+    where: { parentItemId: null, isDeleted: false },
+    orderBy: { id: 'asc' },
+  });
+
+  let bomRows = 0;
+
+  for (const parent of parents) {
+    const children = await prisma.item.findMany({
+      where: { parentItemId: parent.id, isDeleted: false },
+      orderBy: { id: 'asc' },
+    });
+
+    if (children.length === 0) {
+      continue;
+    }
+
+    const result = await prisma.itemComponent.createMany({
+      data: children.map((child, index) => ({
+        parentItemId: parent.id,
+        componentItemId: child.id,
+        quantity: quantityFor(child.name),
+        // Keep one optional part on richer bundles so `isOptional` is exercised.
+        isOptional: children.length > 3 && index === children.length - 1,
+        sortOrder: index,
+      })),
+      skipDuplicates: true,
+    });
+
+    bomRows += result.count;
+    console.log(`✅ BOM: ${parent.name} <- ${children.length} component(s)`);
+  }
+
+  // ---- 2. Serialized units for the engine bundle ----
+  const engineParent = parents.find((parent) => /engine/i.test(parent.name));
+
+  if (engineParent) {
+    await prisma.item.update({
+      where: { id: engineParent.id },
+      data: { trackingMode: ItemTrackingMode.SERIAL },
+    });
+
+    const stock = await prisma.stock.findFirst({
+      where: { itemId: engineParent.id },
+      orderBy: { id: 'asc' },
+    });
+
+    const unitCount = Math.max(stock?.quantity ?? 5, 1);
+
+    for (let index = 1; index <= unitCount; index++) {
+      const serialNumber = `ENG-${String(index).padStart(4, '0')}`;
+
+      await prisma.itemUnit.upsert({
+        where: {
+          itemId_serialNumber: {
+            itemId: engineParent.id,
+            serialNumber,
+          },
+        },
+        update: {
+          status: ItemUnitStatus.IN_STOCK,
+          parentUnitId: null,
+          soldTransactionItemId: null,
+        },
+        create: {
+          itemId: engineParent.id,
+          serialNumber,
+          status: ItemUnitStatus.IN_STOCK,
+          remarks: 'seed data',
+        },
+      });
+    }
+
+    // Keep the aggregate projection equal to the serialized truth.
+    await prisma.stock.updateMany({
+      where: { itemId: engineParent.id },
+      data: { quantity: unitCount },
+    });
+
+    console.log(
+      `✅ Serialized ${unitCount} unit(s) of "${engineParent.name}" (ENG-0001..ENG-${String(unitCount).padStart(4, '0')})`,
+    );
+  }
+
+  // ---- 3. Demo assemble + disassemble on a quantity-tracked bundle ----
+  const demoParent = parents.find(
+    (parent) =>
+      parent.id !== engineParent?.id &&
+      (/brake/i.test(parent.name) || /transmission/i.test(parent.name)),
+  );
+
+  if (demoParent) {
+    const alreadySeeded = await prisma.stockMovement.count({
+      where: { parentItemId: demoParent.id, note: SEED_MOVEMENT_NOTE },
+    });
+
+    if (alreadySeeded > 0) {
+      console.log('↩️  Demo stock movements already present - skipping');
+    } else {
+      const bom = await prisma.itemComponent.findMany({
+        where: { parentItemId: demoParent.id, isOptional: false },
+        include: { componentItem: true },
+      });
+
+      if (bom.length > 0) {
+        await prisma.$transaction(async (tx) => {
+          const lines: Array<{
+            componentItemId: number;
+            quantity: number;
+            stockId: number;
+            quantityBefore: number;
+            quantityAfter: number;
+          }> = [];
+
+          for (const line of bom) {
+            const stock = await tx.stock.findFirst({
+              where: { itemId: line.componentItemId },
+              orderBy: { id: 'asc' },
+            });
+
+            if (!stock || stock.quantity < line.quantity) {
+              throw new Error(
+                `Seed assemble failed: not enough stock for ${line.componentItem.name}`,
+              );
+            }
+
+            await tx.stock.update({
+              where: { id: stock.id },
+              data: { quantity: { decrement: line.quantity } },
+            });
+
+            lines.push({
+              componentItemId: line.componentItemId,
+              quantity: line.quantity,
+              stockId: stock.id,
+              quantityBefore: stock.quantity,
+              quantityAfter: stock.quantity - line.quantity,
+            });
+          }
+
+          const parentStock = await tx.stock.findFirst({
+            where: { itemId: demoParent.id },
+            orderBy: { id: 'asc' },
+          });
+
+          if (!parentStock) {
+            throw new Error(
+              `Seed assemble failed: no stock row for ${demoParent.name}`,
+            );
+          }
+
+          await tx.stock.update({
+            where: { id: parentStock.id },
+            data: { quantity: { increment: 1 }, lastRefilled: new Date() },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              type: StockMoveType.ASSEMBLE,
+              parentItemId: demoParent.id,
+              quantity: 1,
+              note: SEED_MOVEMENT_NOTE,
+              lines: { create: lines },
+            },
+          });
+
+          // Immediately disassemble the same unit so the seed ends net-zero.
+          for (const line of lines) {
+            await tx.stock.update({
+              where: { id: line.stockId },
+              data: { quantity: { increment: line.quantity } },
+            });
+          }
+
+          await tx.stock.update({
+            where: { id: parentStock.id },
+            data: { quantity: { decrement: 1 } },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              type: StockMoveType.DISASSEMBLE,
+              parentItemId: demoParent.id,
+              quantity: 1,
+              note: SEED_MOVEMENT_NOTE,
+              lines: {
+                create: lines.map((line) => ({
+                  componentItemId: line.componentItemId,
+                  quantity: line.quantity,
+                  stockId: line.stockId,
+                  quantityBefore: line.quantityAfter,
+                  quantityAfter: line.quantityAfter + line.quantity,
+                })),
+              },
+            },
+          });
+
+          console.log(
+            `✅ Demo assemble+disassemble pair recorded for "${demoParent.name}"`,
+          );
+        });
+      }
+    }
+  }
+
+  console.log(`✅ Item composition seeded (${bomRows} new BOM row(s))`);
 }
 
 main()

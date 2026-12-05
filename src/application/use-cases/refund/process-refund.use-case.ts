@@ -112,15 +112,29 @@ export class ProcessRefundUseCase {
       // 1. Base debt reduction for refunded amount
       // 2. Additional debt adjustments for exchange amount differences
 
-      // Update refund status and link refund transaction
-      const updatedRefund = await tx.refund.update({
-        where: { id: refundId },
+      // Claim the refund atomically before doing anything else: exactly one
+      // concurrent caller may move it to PROCESSED. The loser rolls back.
+      const claimed = await tx.refund.updateMany({
+        where: {
+          id: refundId,
+          // Only an open refund may be claimed: REJECTED/CANCELLED must never
+          // be processed, and PROCESSED must not be processed twice.
+          status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED] },
+        },
         data: {
           status: RefundStatus.PROCESSED,
           processedAt: new Date(),
           processedBy,
           refundTransactionId: refundTransaction.id,
         },
+      });
+
+      if (claimed.count !== 1) {
+        throw new BadRequestException(`Refund ${refundId} is already processed`);
+      }
+
+      const updatedRefund = await tx.refund.findUniqueOrThrow({
+        where: { id: refundId },
         include: {
           originalTransaction: true,
           refundTransaction: true,

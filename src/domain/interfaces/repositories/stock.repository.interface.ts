@@ -16,5 +16,10 @@ export interface IStockRepository extends IBaseRepository<Stock, number> {
     filter: StockFilter,
   ): Promise<{ stocks: Stock[]; total: number }>;
   updateQuantity(id: number, quantity: number): Promise<Stock>;
+  /**
+   * Applies a relative change atomically. Returns null when the guard fails
+   * (i.e. the change would drive quantity below zero) or the row is gone.
+   */
+  incrementQuantity(id: number, delta: number): Promise<Stock | null>;
   findLowStock(threshold?: number): Promise<Stock[]>;
 }

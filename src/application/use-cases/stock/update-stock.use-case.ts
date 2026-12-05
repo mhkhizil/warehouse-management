@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Stock } from '../../../generated/prisma/client';
 import { IStockRepository } from '../../../domain/interfaces/repositories/stock.repository.interface';
 import { UpdateStockDto } from '../../dtos/stock/update-stock.dto';
@@ -19,22 +24,24 @@ export class UpdateStockUseCase {
       throw new NotFoundException(`Stock with ID ${id} not found`);
     }
 
-    // If quantityChange is provided, calculate new quantity
+    // Relative adjustment: applied atomically with a guard so concurrent
+    // changes are never lost and stock can never go negative.
     if (updateStockDto.quantityChange !== undefined) {
-      const newQuantity = stock.quantity + updateStockDto.quantityChange;
+      const updated = await this.stockRepository.incrementQuantity(
+        id,
+        updateStockDto.quantityChange,
+      );
 
-      // Prevent negative stock
-      if (newQuantity < 0) {
+      if (!updated) {
         this.logger.warn(
-          `Cannot reduce stock quantity below zero. Current: ${stock.quantity}, Requested change: ${updateStockDto.quantityChange}`,
+          `Cannot apply stock change ${updateStockDto.quantityChange} to stock ID ${id}: would go below zero or the row changed concurrently`,
         );
-        throw new Error(
-          `Cannot reduce stock quantity below zero. Current: ${stock.quantity}, Requested change: ${updateStockDto.quantityChange}`,
+        throw new BadRequestException(
+          `Cannot reduce stock quantity below zero (requested change: ${updateStockDto.quantityChange})`,
         );
       }
 
-      // Update stock using updateQuantity method
-      return this.stockRepository.updateQuantity(id, newQuantity);
+      return updated;
     }
 
     // If quantity is provided directly, update it
@@ -44,7 +51,7 @@ export class UpdateStockUseCase {
         this.logger.warn(
           `Cannot set stock quantity below zero. Requested: ${updateStockDto.quantity}`,
         );
-        throw new Error(
+        throw new BadRequestException(
           `Cannot set stock quantity below zero. Requested: ${updateStockDto.quantity}`,
         );
       }

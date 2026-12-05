@@ -59,10 +59,17 @@ export class InstallUnitUseCase {
     await this.assertPartOfBillOfMaterials(unit, parent.itemId);
 
     return await this.prisma.$transaction(async (tx) => {
-      const updated = await this.itemUnitRepository.updateUnit(unit.id, {
-        status: ItemUnitStatus.INSTALLED,
-        parentUnitId: parent.id,
-      });
+      const transitioned = await this.itemUnitRepository.transitionStatus(
+        unit.id,
+        [ItemUnitStatus.IN_STOCK],
+        { status: ItemUnitStatus.INSTALLED, parentUnitId: parent.id },
+      );
+
+      if (!transitioned) {
+        throw new BadRequestException(
+          `Item unit with ID ${unit.id} was modified concurrently; please retry`,
+        );
+      }
 
       await decrementStockGuarded(
         tx,
@@ -70,6 +77,9 @@ export class InstallUnitUseCase {
         1,
         `Insufficient stock for component item ${unit.itemId}; cannot install unit ${unit.serialNumber}`,
       );
+
+      const updated =
+        (await this.itemUnitRepository.findById(unit.id)) ?? unit;
 
       this.logger.log(
         `Unit ${unit.id} (${unit.serialNumber}) installed into unit ${parent.id} (${parent.serialNumber})`,
