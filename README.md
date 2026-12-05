@@ -148,6 +148,28 @@ curl -X POST http://localhost:3000/transactions \
 Run the new migrations before deploying: `npx prisma migrate deploy` (the Docker entrypoint does
 this automatically).
 
+## Debt alerts
+
+Alerts are classified hourly from open debts (`approaching` ≤3 days, `due` ≤1 day, `overdue`) and
+persisted, so the API can list them and track read state. Pusher still delivers them live
+(`debt-alerts` channel, payload now includes `alertId`).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/debt-alerts/all` | list alerts (`entityType`, `alertType`, `isRead`, `skip`, `take`) |
+| `GET` | `/debt-alerts/active` | unread alerts only |
+| `GET` | `/debt-alerts/counters` | `{ total, unread, read, byEntityType, byAlertType }` |
+| `GET` | `/debt-alerts/type/:type` | `customer` \| `supplier` |
+| `GET` | `/debt-alerts/alert-type/:type` | `approaching` \| `due` \| `overdue` |
+| `PUT` | `/debt-alerts/:id/mark-read` | mark one alert read (idempotent) |
+| `PUT` | `/debt-alerts/mark-all-read` | mark all unread alerts read → `{ updated }` |
+| `POST` | `/debt-alerts/trigger` | run the scan now (Admin) |
+| `POST` | `/debt-alerts/reset-flags` | reset one-time flags **and** clear the feed (Admin) |
+| `GET` | `/debt-alerts/status` | system status / `pusherConfigured` |
+
+Alert rows are upserted per `(entityType, debtId, alertType)` — re-scanning updates amount/due date
+without duplicating rows and never resets `isRead`.
+
 ## Docker
 
 Build and run the API together with PostgreSQL:

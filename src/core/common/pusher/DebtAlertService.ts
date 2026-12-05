@@ -3,9 +3,15 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { NotificationService } from './NotificationService';
 import { PrismaService } from '../prisma/PrismaService';
+import {
+  DebtAlertEntityType,
+  DebtAlertSeverity,
+} from '../../../generated/prisma/client';
 
 export interface DebtAlert {
   id: number;
+  /** Persisted DebtAlert.id (set once the alert is written to the feed). */
+  alertId?: number;
   type: 'customer' | 'supplier';
   entityId: number;
   entityName: string;
@@ -59,6 +65,57 @@ export class DebtAlertService {
     }
   }
 
+  /**
+   * Upserts an alert into the persisted feed (one row per entity/debt/severity)
+   * so the REST API can list alerts, count them and track read state. Pusher is
+   * still the live channel. Any storage failure must not stop the push, hence
+   * the try/catch returning null.
+   */
+  private async persistAlert(alert: DebtAlert) {
+    const entityType =
+      alert.type === 'customer'
+        ? DebtAlertEntityType.CUSTOMER
+        : DebtAlertEntityType.SUPPLIER;
+
+    const alertType = {
+      approaching: DebtAlertSeverity.APPROACHING,
+      due: DebtAlertSeverity.DUE,
+      overdue: DebtAlertSeverity.OVERDUE,
+    }[alert.alertType];
+
+    try {
+      return await this.prisma.debtAlert.upsert({
+        where: {
+          entityType_debtId_alertType: {
+            entityType,
+            debtId: alert.id,
+            alertType,
+          },
+        },
+        update: {
+          entityId: alert.entityId,
+          entityName: alert.entityName,
+          amount: alert.amount,
+          dueDate: alert.dueDate,
+        },
+        create: {
+          entityType,
+          entityId: alert.entityId,
+          debtId: alert.id,
+          alertType,
+          entityName: alert.entityName,
+          amount: alert.amount,
+          dueDate: alert.dueDate,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to persist ${alert.type} ${alert.alertType} alert for debt ${alert.id}: ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
   private async checkCustomerDebtAlerts() {
     const now = new Date();
     const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
@@ -71,8 +128,13 @@ export class DebtAlertService {
         dueDate: {
           lte: threeDaysFromNow,
         },
-        // We need records where either approaching or due alert hasn't been sent yet
-        OR: [{ approachingAlertSent: false }, { dueAlertSent: false }],
+        // Scan while any one-time flag is still open (alertSent covers overdue).
+        // OR: [{ approachingAlertSent: false }, { dueAlertSent: false }],
+        OR: [
+          { approachingAlertSent: false },
+          { dueAlertSent: false },
+          { alertSent: false },
+        ],
       },
       include: {
         customer: {
@@ -117,15 +179,18 @@ export class DebtAlertService {
       // Only send the alert if it hasn't been sent for this type yet
       const approachingSent = (debt as any).approachingAlertSent as boolean;
       const dueSent = (debt as any).dueAlertSent as boolean;
+
+      // Persist every classification so the REST feed has rows to serve.
+      const storedAlert = await this.persistAlert(alert);
+
       if (alertType === 'approaching' && !approachingSent) {
-        await this.sendDebtAlert(alert);
+        await this.sendDebtAlert({ ...alert, alertId: storedAlert?.id });
         await this.markSpecificAlertAsSent(debt.id, 'customer', 'approaching');
       } else if (alertType === 'due' && !dueSent) {
-        await this.sendDebtAlert(alert);
+        await this.sendDebtAlert({ ...alert, alertId: storedAlert?.id });
         await this.markSpecificAlertAsSent(debt.id, 'customer', 'due');
-      } else if (alertType === 'overdue') {
-        // Do not gate overdue here; daily job handles reminders
       }
+      // overdue rows are persisted for the feed; the daily job owns reminders
     }
   }
 
@@ -141,7 +206,11 @@ export class DebtAlertService {
         dueDate: {
           lte: threeDaysFromNow,
         },
-        OR: [{ approachingAlertSent: false }, { dueAlertSent: false }],
+        OR: [
+          { approachingAlertSent: false },
+          { dueAlertSent: false },
+          { alertSent: false },
+        ],
       },
       include: {
         supplier: {
@@ -185,15 +254,17 @@ export class DebtAlertService {
 
       const sApproachingSent = (debt as any).approachingAlertSent as boolean;
       const sDueSent = (debt as any).dueAlertSent as boolean;
+
+      const storedAlert = await this.persistAlert(alert);
+
       if (alertType === 'approaching' && !sApproachingSent) {
-        await this.sendDebtAlert(alert);
+        await this.sendDebtAlert({ ...alert, alertId: storedAlert?.id });
         await this.markSpecificAlertAsSent(debt.id, 'supplier', 'approaching');
       } else if (alertType === 'due' && !sDueSent) {
-        await this.sendDebtAlert(alert);
+        await this.sendDebtAlert({ ...alert, alertId: storedAlert?.id });
         await this.markSpecificAlertAsSent(debt.id, 'supplier', 'due');
-      } else if (alertType === 'overdue') {
-        // No-op here
       }
+      // overdue rows are persisted for the feed; reminders are handled elsewhere
     }
   }
 
@@ -380,6 +451,8 @@ export class DebtAlertService {
           dueAlertSent: false,
         } as any,
       }),
+      // Drop the persisted feed as well so a fresh trigger regenerates it.
+      this.prisma.debtAlert.deleteMany({}),
     ]);
     this.logger.log('Alert flags reset successfully');
   }
