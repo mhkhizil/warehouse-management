@@ -17,6 +17,7 @@ import {
   ForbiddenException,
   BadRequestException,
   UnauthorizedException,
+  NotFoundException,
   Delete,
   UploadedFile,
   UseInterceptors,
@@ -200,15 +201,48 @@ export class UsersController {
         select: { role: true },
       });
 
-      // Check if user exists and is an admin (or is updating their own data)
       if (!currentUser) {
         throw new ForbiddenException('User not found');
       }
 
-      if (currentUser.role !== UserRole.ADMIN && userId !== params.id) {
+      // `req.user.user.id` is numeric while query params are strings, so both are
+      // coerced before comparing. A STAFF user may only update their own record.
+      const actorId = Number(userId);
+      const targetId = Number(params.id);
+
+      if (!Number.isFinite(targetId)) {
+        throw new BadRequestException('A valid user id is required');
+      }
+
+      const isAdmin = currentUser.role === UserRole.ADMIN;
+
+      if (!isAdmin && actorId !== targetId) {
         throw new ForbiddenException(
           'Access denied. Only administrators can update other users.',
         );
+      }
+
+      // Only administrators may change roles: a self update keeps the current role
+      // so a STAFF account cannot promote itself.
+      let role = user.role;
+
+      if (!isAdmin) {
+        const targetUser = await this.prisma.user.findUnique({
+          where: { id: targetId },
+          select: { role: true },
+        });
+
+        if (!targetUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        if (user.role && user.role !== targetUser.role) {
+          throw new ForbiddenException(
+            'Access denied. Only administrators can change user roles.',
+          );
+        }
+
+        role = targetUser.role as unknown as UserRole;
       }
 
       const updateUserDto = new CreateUserDto();
@@ -216,13 +250,17 @@ export class UsersController {
       updateUserDto.email = user.email;
       updateUserDto.phone = user.phone;
       updateUserDto.name = user.name;
-      updateUserDto.role = user.role;
+      updateUserDto.role = role;
 
       return CoreApiResonseSchema.success(
         await this.updateUserUseCase.execute(updateUserDto),
       );
     } catch (error) {
-      if (error instanceof ForbiddenException) {
+      if (
+        error instanceof ForbiddenException ||
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException
+      ) {
         throw error;
       }
       throw new ForbiddenException('Error updating user');
