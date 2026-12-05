@@ -115,7 +115,12 @@ export class ProcessRefundUseCase {
       // Claim the refund atomically before doing anything else: exactly one
       // concurrent caller may move it to PROCESSED. The loser rolls back.
       const claimed = await tx.refund.updateMany({
-        where: { id: refundId, status: { not: RefundStatus.PROCESSED } },
+        where: {
+          id: refundId,
+          // Only an open refund may be claimed: REJECTED/CANCELLED must never
+          // be processed, and PROCESSED must not be processed twice.
+          status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED] },
+        },
         data: {
           status: RefundStatus.PROCESSED,
           processedAt: new Date(),

@@ -89,7 +89,15 @@ export class CreateRefundUseCase {
       const existingRefunds = await tx.refund.findMany({
         where: {
           originalTransactionId: transactionId,
-          status: { in: [RefundStatus.PROCESSED] }, // CRITICAL FIX 1.3: Use enum value
+          // Reserve PENDING/APPROVED refunds too — otherwise two open refunds can
+          // each pass validation and together exceed the sold quantity.
+          status: {
+            in: [
+              RefundStatus.PENDING,
+              RefundStatus.APPROVED,
+              RefundStatus.PROCESSED,
+            ],
+          },
         },
         include: {
           refundItems: true,

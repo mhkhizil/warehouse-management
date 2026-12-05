@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Transaction } from '../../../generated/prisma/client';
 import { TRANSACTION_REPOSITORY } from '../../../domain/constants/repository.tokens';
 import { ITransactionRepository } from '../../../domain/interfaces/repositories/transaction.repository.interface';
@@ -24,6 +30,16 @@ export class UpdateTransactionUseCase {
     if (!transaction) {
       this.logger.warn(`Transaction with ID ${id} not found`);
       throw new NotFoundException(`Transaction with ID ${id} not found`);
+    }
+
+    // Line items are not reconciled on update (stock still reflects the sale),
+    // so accepting them would either be silently dropped or crash Prisma's
+    // `transaction.update`. Fail loudly instead of corrupting the totals.
+    const items = (updateTransactionDto as { items?: unknown[] }).items;
+    if (Array.isArray(items) && items.length > 0) {
+      throw new BadRequestException(
+        'Transaction line items cannot be changed; delete the transaction and create a new one',
+      );
     }
 
     // Update transaction
