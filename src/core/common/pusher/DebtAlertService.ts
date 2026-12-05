@@ -32,9 +32,9 @@ export class DebtAlertService {
   ) {}
 
   /**
-   * Check for debt alerts every hour
+   * Check for debt alerts every 10 minutes
    */
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronExpression.EVERY_10_MINUTES)
   async checkDebtAlerts() {
     this.logger.log('Checking for debt alerts...');
 

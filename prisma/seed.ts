@@ -4706,15 +4706,14 @@ async function seedItemComposition() {
 /**
  * Seeds one customer debt and one supplier debt per alert bucket so the
  * notification pipeline can be tested right after seeding:
- *   - due in 10 minutes -> classified 'due' on the next scan
+ *   - due in 30 minutes -> classified 'due' on the next scan (cron runs every
+ *     10 minutes, so it fires within 30 minutes without manual intervention)
  *   - due in 2 days     -> classified 'approaching'
  *   - 3 days overdue    -> classified 'overdue'
  *
- * Fire the scan immediately with `POST /debt-alerts/trigger` (admin) or wait for
- * the hourly cron. `POST /debt-alerts/reset-flags` clears the one-time flags and
- * the persisted feed so the same samples can be re-triggered.
- *
- * Idempotent: skips when samples with the marker remarks already exist.
+ * Re-running the seed REFRESHES the samples (new due windows + alert flags reset)
+ * so the same rows re-trigger instead of being skipped.
+ * Fire immediately with `POST /debt-alerts/trigger` (admin).
  */
 async function seedDebtAlertSamples() {
   console.log(
@@ -4736,9 +4735,9 @@ async function seedDebtAlertSamples() {
   const now = Date.now();
   const scenarios = [
     {
-      label: 'due in 10 minutes',
+      label: 'due in 30 minutes',
       amount: 10.01,
-      dueDate: new Date(now + 10 * 60 * 1000),
+      dueDate: new Date(now + 30 * 60 * 1000),
     },
     {
       label: 'approaching (2 days)',
@@ -4752,53 +4751,61 @@ async function seedDebtAlertSamples() {
     },
   ];
 
-  const [customerSamples, supplierSamples] = await Promise.all([
-    prisma.debt.count({ where: { customerId: customer.id, remarks } }),
-    prisma.supplierDebt.count({ where: { supplierId: supplier.id, remarks } }),
-  ]);
+  const resetFlags = {
+    isSettled: false,
+    approachingAlertSent: false,
+    dueAlertSent: false,
+    alertSent: false,
+  };
 
-  if (customerSamples > 0) {
-    console.log('↩️  Customer alert samples already present - skipping');
-  } else {
-    for (const scenario of scenarios) {
-      const debt = await prisma.debt.create({
-        data: {
-          customerId: customer.id,
-          amount: scenario.amount,
-          dueDate: scenario.dueDate,
-          isSettled: false,
-          approachingAlertSent: false,
-          dueAlertSent: false,
-          alertSent: false,
-          remarks,
-        },
-      });
-      console.log(
-        `✅ Customer alert sample #${debt.id}: ${scenario.label} (${customer.name})`,
-      );
-    }
+  for (const scenario of scenarios) {
+    const existing = await prisma.debt.findFirst({
+      where: { customerId: customer.id, remarks, amount: scenario.amount },
+    });
+
+    const debt = existing
+      ? await prisma.debt.update({
+          where: { id: existing.id },
+          data: { dueDate: scenario.dueDate, ...resetFlags },
+        })
+      : await prisma.debt.create({
+          data: {
+            customerId: customer.id,
+            amount: scenario.amount,
+            dueDate: scenario.dueDate,
+            remarks,
+            ...resetFlags,
+          },
+        });
+
+    console.log(
+      `${existing ? '♻️  Refreshed' : '✅ Created'} customer alert sample #${debt.id}: ${scenario.label} (${customer.name})`,
+    );
   }
 
-  if (supplierSamples > 0) {
-    console.log('↩️  Supplier alert samples already present - skipping');
-  } else {
-    for (const scenario of scenarios) {
-      const debt = await prisma.supplierDebt.create({
-        data: {
-          supplierId: supplier.id,
-          amount: scenario.amount,
-          dueDate: scenario.dueDate,
-          isSettled: false,
-          approachingAlertSent: false,
-          dueAlertSent: false,
-          alertSent: false,
-          remarks,
-        },
-      });
-      console.log(
-        `✅ Supplier alert sample #${debt.id}: ${scenario.label} (${supplier.name})`,
-      );
-    }
+  for (const scenario of scenarios) {
+    const existing = await prisma.supplierDebt.findFirst({
+      where: { supplierId: supplier.id, remarks, amount: scenario.amount },
+    });
+
+    const debt = existing
+      ? await prisma.supplierDebt.update({
+          where: { id: existing.id },
+          data: { dueDate: scenario.dueDate, ...resetFlags },
+        })
+      : await prisma.supplierDebt.create({
+          data: {
+            supplierId: supplier.id,
+            amount: scenario.amount,
+            dueDate: scenario.dueDate,
+            remarks,
+            ...resetFlags,
+          },
+        });
+
+    console.log(
+      `${existing ? '♻️  Refreshed' : '✅ Created'} supplier alert sample #${debt.id}: ${scenario.label} (${supplier.name})`,
+    );
   }
 
   console.log(

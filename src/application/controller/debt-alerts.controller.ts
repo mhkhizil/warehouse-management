@@ -176,13 +176,16 @@ export class DebtAlertsController {
   })
   async getAlertSystemStatus() {
     const now = new Date();
-    const nextCheck = new Date(now.getTime() + 60 * 60 * 1000); // 1 hour from now
+    const nextCheck = new Date(now.getTime() + 10 * 60 * 1000); // every 10 min
+    const counters = await this.debtAlertsQuery.getCounters();
 
     const status = {
       systemActive: true,
       lastCheck: now.toISOString(),
       nextCheck: nextCheck.toISOString(),
       pusherConfigured: !!process.env.PUSHER_APP_ID,
+      totalAlerts: counters.total,
+      unreadAlerts: counters.unread,
     };
 
     return CoreApiResonseSchema.success(
