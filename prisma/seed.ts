@@ -4437,6 +4437,8 @@ async function main() {
     console.log('✅ Test data for debt by-type endpoints created successfully');
   }
 
+  await seedDebtAlertSamples();
+
   console.log('🎉 Database seeding completed successfully!');
   console.log(
     `📊 Processed ${staffUsers.length + 1} users (including root admin)`,
@@ -4699,6 +4701,109 @@ async function seedItemComposition() {
   }
 
   console.log(`✅ Item composition seeded (${bomRows} new BOM row(s))`);
+}
+
+/**
+ * Seeds one customer debt and one supplier debt per alert bucket so the
+ * notification pipeline can be tested right after seeding:
+ *   - due in 10 minutes -> classified 'due' on the next scan
+ *   - due in 2 days     -> classified 'approaching'
+ *   - 3 days overdue    -> classified 'overdue'
+ *
+ * Fire the scan immediately with `POST /debt-alerts/trigger` (admin) or wait for
+ * the hourly cron. `POST /debt-alerts/reset-flags` clears the one-time flags and
+ * the persisted feed so the same samples can be re-triggered.
+ *
+ * Idempotent: skips when samples with the marker remarks already exist.
+ */
+async function seedDebtAlertSamples() {
+  console.log(
+    '🔔 Seeding debt-alert samples (due in 10 min / 2 days / overdue)...',
+  );
+
+  const customer = await prisma.customer.findFirst({
+    where: { isActive: true },
+    orderBy: { id: 'asc' },
+  });
+  const supplier = await prisma.supplier.findFirst({ orderBy: { id: 'asc' } });
+
+  if (!customer || !supplier) {
+    console.log('⚠️  Skipping alert samples: no customer/supplier found');
+    return;
+  }
+
+  const remarks = 'seed: alert sample';
+  const now = Date.now();
+  const scenarios = [
+    {
+      label: 'due in 10 minutes',
+      amount: 10.01,
+      dueDate: new Date(now + 10 * 60 * 1000),
+    },
+    {
+      label: 'approaching (2 days)',
+      amount: 10.02,
+      dueDate: new Date(now + 2 * 24 * 60 * 60 * 1000),
+    },
+    {
+      label: 'overdue (3 days)',
+      amount: 10.03,
+      dueDate: new Date(now - 3 * 24 * 60 * 60 * 1000),
+    },
+  ];
+
+  const [customerSamples, supplierSamples] = await Promise.all([
+    prisma.debt.count({ where: { customerId: customer.id, remarks } }),
+    prisma.supplierDebt.count({ where: { supplierId: supplier.id, remarks } }),
+  ]);
+
+  if (customerSamples > 0) {
+    console.log('↩️  Customer alert samples already present - skipping');
+  } else {
+    for (const scenario of scenarios) {
+      const debt = await prisma.debt.create({
+        data: {
+          customerId: customer.id,
+          amount: scenario.amount,
+          dueDate: scenario.dueDate,
+          isSettled: false,
+          approachingAlertSent: false,
+          dueAlertSent: false,
+          alertSent: false,
+          remarks,
+        },
+      });
+      console.log(
+        `✅ Customer alert sample #${debt.id}: ${scenario.label} (${customer.name})`,
+      );
+    }
+  }
+
+  if (supplierSamples > 0) {
+    console.log('↩️  Supplier alert samples already present - skipping');
+  } else {
+    for (const scenario of scenarios) {
+      const debt = await prisma.supplierDebt.create({
+        data: {
+          supplierId: supplier.id,
+          amount: scenario.amount,
+          dueDate: scenario.dueDate,
+          isSettled: false,
+          approachingAlertSent: false,
+          dueAlertSent: false,
+          alertSent: false,
+          remarks,
+        },
+      });
+      console.log(
+        `✅ Supplier alert sample #${debt.id}: ${scenario.label} (${supplier.name})`,
+      );
+    }
+  }
+
+  console.log(
+    '🔔 Run POST /debt-alerts/trigger (admin) to fire the scan now, or wait for the hourly cron',
+  );
 }
 
 main()

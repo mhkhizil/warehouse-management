@@ -427,7 +427,9 @@ export class DebtAlertService {
    */
   async triggerDebtAlerts() {
     this.logger.log('Manually triggering debt alerts...');
-    await this.checkDebtAlerts();
+    // Admin trigger runs every bucket (approaching/due scan + the overdue job)
+    // so all notification types can be exercised from one call.
+    await Promise.all([this.checkDebtAlerts(), this.checkOverdueDebts()]);
   }
 
   /**
