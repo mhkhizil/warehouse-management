@@ -943,11 +943,7 @@ async function main() {
     console.log(`✅ Stock created for sub-item: ${subItem.name}`);
   }
 
-  // Item composition: BOM quantities, serialized engine units and demo movements
-  await seedItemComposition();
-
   // Create payment accounts
-  console.log('💳 Creating payment accounts...');
 
   const paymentAccounts = [
     {
@@ -4437,6 +4433,9 @@ async function main() {
     console.log('✅ Test data for debt by-type endpoints created successfully');
   }
 
+  // Item composition last: the seeded BUY/SELL transactions above run while items
+  // are still QUANTITY-tracked (SERIAL items require serials when purchased).
+  await seedItemComposition();
   await seedDebtAlertSamples();
 
   console.log('🎉 Database seeding completed successfully!');
@@ -4600,7 +4599,8 @@ async function seedItemComposition() {
       });
 
       if (bom.length > 0) {
-        await prisma.$transaction(async (tx) => {
+        try {
+          await prisma.$transaction(async (tx) => {
           const lines: Array<{
             componentItemId: number;
             quantity: number;
@@ -4692,10 +4692,17 @@ async function seedItemComposition() {
             },
           });
 
+            console.log(
+              `✅ Demo assemble+disassemble pair recorded for "${demoParent.name}"`,
+            );
+          });
+        } catch (error) {
+          // Seeded transactions may already have consumed components; the demo
+          // pair is nice-to-have, never a reason to fail seeding.
           console.log(
-            `✅ Demo assemble+disassemble pair recorded for "${demoParent.name}"`,
+            `⚠️  Skipped demo stock movements: ${(error as Error).message}`,
           );
-        });
+        }
       }
     }
   }

@@ -119,6 +119,14 @@ export class CreateTransactionUseCase {
       // Create maps for quick lookup
       const itemMap = new Map(items.map((item) => [item.id, item]));
       const stockMap = new Map(stocks.map((stock) => [stock.itemId, stock]));
+      // An item may have several stock rows; availability checks must use the sum
+      const stockTotals = new Map<number, number>();
+      for (const stock of stocks) {
+        stockTotals.set(
+          stock.itemId,
+          (stockTotals.get(stock.itemId) ?? 0) + stock.quantity,
+        );
+      }
 
       // Validate all items and calculate total amount
       let calculatedTotalAmount = 0;
@@ -126,6 +134,8 @@ export class CreateTransactionUseCase {
       // Relative stock changes per item, applied atomically at the end so that
       // duplicate lines and concurrent transactions cannot oversell.
       const stockDeltas = new Map<number, number>();
+      // SERIAL units to create for BUY lines, collected while validating
+      const buyItemSerials: { itemId: number; serials: string[] }[] = [];
       const stocksToCreate = new Map<
         number,
         {
@@ -161,9 +171,10 @@ export class CreateTransactionUseCase {
             );
           }
 
-          if (stock.quantity < itemDto.quantity) {
+          const availableStock = stockTotals.get(itemDto.itemId) ?? 0;
+          if (availableStock < itemDto.quantity) {
             throw new BadRequestException(
-              `Not enough stock for item ${item.name}. Requested: ${itemDto.quantity}, Available: ${stock.quantity}`,
+              `Not enough stock for item ${item.name}. Requested: ${itemDto.quantity}, Available: ${availableStock}`,
             );
           }
 
@@ -172,8 +183,7 @@ export class CreateTransactionUseCase {
             await this.validateSerialUnits(item, itemDto);
           }
 
-          const totalAmount =
-            itemDto.totalAmount || itemDto.unitPrice * itemDto.quantity;
+          const totalAmount = this.resolveLineTotal(itemDto);
           validatedItems.push({
             ...itemDto,
             stockId: stock.id,
@@ -193,8 +203,19 @@ export class CreateTransactionUseCase {
         } else if (createTransactionDto.type === TransactionType.BUY) {
           // Find or prepare stock creation for BUY transactions
           const stock = stockMap.get(itemDto.itemId);
-          const totalAmount =
-            itemDto.totalAmount || itemDto.unitPrice * itemDto.quantity;
+          const totalAmount = this.resolveLineTotal(itemDto);
+
+          // SERIAL-tracked items must name the incoming units so ItemUnit rows
+          // can be created for them (previously they were silently skipped).
+          if (item.trackingMode === ItemTrackingMode.SERIAL) {
+            const serials = await this.validateBuySerialUnits(
+              item,
+              itemDto,
+              tx,
+              buyItemSerials,
+            );
+            buyItemSerials.push({ itemId: itemDto.itemId, serials });
+          }
 
           if (!stock) {
             // Prepare stock creation
@@ -245,8 +266,17 @@ export class CreateTransactionUseCase {
       }
 
       // Use provided total amount or calculated amount
-      const totalAmount =
-        createTransactionDto.totalAmount || calculatedTotalAmount;
+      const providedTotalAmount = createTransactionDto.totalAmount;
+      if (
+        providedTotalAmount !== undefined &&
+        providedTotalAmount !== null &&
+        Math.abs(providedTotalAmount - calculatedTotalAmount) > 0.01
+      ) {
+        throw new BadRequestException(
+          `Provided totalAmount (${providedTotalAmount}) does not match the sum of line totals (${calculatedTotalAmount})`,
+        );
+      }
+      const totalAmount = providedTotalAmount ?? calculatedTotalAmount;
 
       // Set transaction date if not provided
       const transactionDate = createTransactionDto.date || new Date();
@@ -378,6 +408,17 @@ export class CreateTransactionUseCase {
         }
       }
 
+      // Persist the incoming SERIAL units for BUY lines
+      for (const entry of buyItemSerials) {
+        await tx.itemUnit.createMany({
+          data: entry.serials.map((serialNumber) => ({
+            itemId: entry.itemId,
+            serialNumber,
+            status: ItemUnitStatus.IN_STOCK,
+          })),
+        });
+      }
+
       // Apply aggregated stock changes atomically (guarded decrements)
       await this.applyStockDeltas(tx, stockDeltas);
 
@@ -385,22 +426,50 @@ export class CreateTransactionUseCase {
       let debt = null;
       if (
         createTransactionDto.type === TransactionType.SELL &&
-        createTransactionDto.createDebt &&
-        createTransactionDto.debt
+        createTransactionDto.createDebt
       ) {
-        // Validate debt amount doesn't exceed total transaction amount
-        if (createTransactionDto.debt.amount > totalAmount) {
+        const debtDto = createTransactionDto.debt;
+        if (!debtDto) {
           throw new BadRequestException(
-            `Debt amount (${createTransactionDto.debt.amount}) cannot exceed transaction total amount (${totalAmount})`,
+            'Debt payload is required when createDebt is true',
+          );
+        }
+
+        if (!(debtDto.amount > 0)) {
+          throw new BadRequestException(
+            `Debt amount (${debtDto.amount}) must be greater than 0`,
+          );
+        }
+
+        // Validate debt amount doesn't exceed total transaction amount
+        if (debtDto.amount > totalAmount) {
+          throw new BadRequestException(
+            `Debt amount (${debtDto.amount}) cannot exceed transaction total amount (${totalAmount})`,
+          );
+        }
+
+        if (
+          debtDto.customerId !== undefined &&
+          debtDto.customerId !== null &&
+          Number(debtDto.customerId) !== Number(createTransactionDto.customerId)
+        ) {
+          throw new BadRequestException(
+            `Debt customer ID (${debtDto.customerId}) does not match the transaction customer ID (${createTransactionDto.customerId})`,
+          );
+        }
+
+        const debtDueDate = new Date(debtDto.dueDate);
+        if (Number.isNaN(debtDueDate.getTime())) {
+          throw new BadRequestException(
+            `Debt due date (${String(debtDto.dueDate)}) is not a valid date`,
           );
         }
 
         const debtData = {
-          ...createTransactionDto.debt,
+          ...debtDto,
           transactionId: transaction.id,
-          customerId:
-            createTransactionDto.debt.customerId ||
-            createTransactionDto.customerId,
+          customerId: debtDto.customerId ?? createTransactionDto.customerId,
+          dueDate: debtDueDate,
         };
         debt = await tx.debt.create({ data: debtData });
       }
@@ -409,23 +478,52 @@ export class CreateTransactionUseCase {
       let supplierDebt = null;
       if (
         createTransactionDto.type === TransactionType.BUY &&
-        createTransactionDto.createSupplierDebt &&
-        createTransactionDto.supplierDebt
+        createTransactionDto.createSupplierDebt
       ) {
-        // Validate supplier debt amount doesn't exceed total transaction amount
-        if (createTransactionDto.supplierDebt.amount > totalAmount) {
+        const supplierDebtDto = createTransactionDto.supplierDebt;
+        if (!supplierDebtDto) {
           throw new BadRequestException(
-            `Supplier debt amount (${createTransactionDto.supplierDebt.amount}) cannot exceed transaction total amount (${totalAmount})`,
+            'Supplier debt payload is required when createSupplierDebt is true',
+          );
+        }
+
+        if (!(supplierDebtDto.amount > 0)) {
+          throw new BadRequestException(
+            `Supplier debt amount (${supplierDebtDto.amount}) must be greater than 0`,
+          );
+        }
+
+        // Validate supplier debt amount doesn't exceed total transaction amount
+        if (supplierDebtDto.amount > totalAmount) {
+          throw new BadRequestException(
+            `Supplier debt amount (${supplierDebtDto.amount}) cannot exceed transaction total amount (${totalAmount})`,
+          );
+        }
+
+        if (
+          supplierDebtDto.supplierId !== undefined &&
+          supplierDebtDto.supplierId !== null &&
+          Number(supplierDebtDto.supplierId) !==
+            Number(createTransactionDto.supplierId)
+        ) {
+          throw new BadRequestException(
+            `Supplier debt supplier ID (${supplierDebtDto.supplierId}) does not match the transaction supplier ID (${createTransactionDto.supplierId})`,
+          );
+        }
+
+        const supplierDebtDueDate = new Date(supplierDebtDto.dueDate);
+        if (Number.isNaN(supplierDebtDueDate.getTime())) {
+          throw new BadRequestException(
+            `Supplier debt due date (${String(supplierDebtDto.dueDate)}) is not a valid date`,
           );
         }
 
         const supplierDebtData = {
-          ...createTransactionDto.supplierDebt,
+          ...supplierDebtDto,
           transactionId: transaction.id,
           supplierId:
-            createTransactionDto.supplierDebt.supplierId ||
-            createTransactionDto.supplierId,
-          dueDate: new Date(createTransactionDto.supplierDebt.dueDate),
+            supplierDebtDto.supplierId ?? createTransactionDto.supplierId,
+          dueDate: supplierDebtDueDate,
         };
         supplierDebt = await tx.supplierDebt.create({ data: supplierDebtData });
       }
@@ -521,6 +619,88 @@ export class CreateTransactionUseCase {
         );
       }
     }
+  }
+
+  /**
+   * Resolve a line total, rejecting a client-supplied value that is not
+   * `unitPrice * quantity` (tolerance 0.01).
+   */
+  private resolveLineTotal(itemDto: {
+    itemId: number;
+    quantity: number;
+    unitPrice: number;
+    totalAmount?: number;
+  }): number {
+    const calculated = itemDto.unitPrice * itemDto.quantity;
+
+    if (itemDto.totalAmount === undefined || itemDto.totalAmount === null) {
+      return calculated;
+    }
+
+    if (Math.abs(itemDto.totalAmount - calculated) > 0.01) {
+      throw new BadRequestException(
+        `Line totalAmount (${itemDto.totalAmount}) for item with ID ${itemDto.itemId} does not match unitPrice * quantity (${calculated})`,
+      );
+    }
+
+    return itemDto.totalAmount;
+  }
+
+  /**
+   * Ensure a SERIAL-tracked item bought from a supplier names exactly
+   * `quantity` distinct units that do not exist yet for the item.
+   * Returns the serial numbers to create as IN_STOCK units.
+   */
+  private async validateBuySerialUnits(
+    item: { id: number; name: string },
+    itemDto: { itemId: number; quantity: number; unitSerials?: string[] },
+    tx: Prisma.TransactionClient,
+    alreadyCollected: { itemId: number; serials: string[] }[],
+  ): Promise<string[]> {
+    const unitSerials = itemDto.unitSerials;
+
+    if (!unitSerials || unitSerials.length !== itemDto.quantity) {
+      throw new BadRequestException(
+        `Item ${item.name} is serial-tracked: exactly ${itemDto.quantity} unit serial number(s) are required when buying`,
+      );
+    }
+
+    const duplicates = unitSerials.filter(
+      (serial, index) => unitSerials.indexOf(serial) !== index,
+    );
+    if (duplicates.length > 0) {
+      throw new BadRequestException(
+        `Duplicate serial number(s) for item ${item.name}: ${[...new Set(duplicates)].join(', ')}`,
+      );
+    }
+
+    for (const entry of alreadyCollected) {
+      if (entry.itemId !== itemDto.itemId) {
+        continue;
+      }
+      const repeated = unitSerials.filter((serial) =>
+        entry.serials.includes(serial),
+      );
+      if (repeated.length > 0) {
+        throw new BadRequestException(
+          `Serial number(s) already used in this transaction for item ${item.name}: ${[...new Set(repeated)].join(', ')}`,
+        );
+      }
+    }
+
+    const existingUnits = await tx.itemUnit.findMany({
+      where: { itemId: itemDto.itemId, serialNumber: { in: unitSerials } },
+    });
+
+    if (existingUnits.length > 0) {
+      throw new BadRequestException(
+        `Serial number(s) already exist for item ${item.name}: ${existingUnits
+          .map((unit) => unit.serialNumber)
+          .join(', ')}`,
+      );
+    }
+
+    return unitSerials;
   }
 
   private async validateSerialUnits(

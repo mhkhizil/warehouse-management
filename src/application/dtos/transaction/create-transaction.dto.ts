@@ -82,7 +82,7 @@ export class CreateTransactionDto {
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
+  @Min(0.01)
   totalAmount?: number;
 
   @ApiProperty({

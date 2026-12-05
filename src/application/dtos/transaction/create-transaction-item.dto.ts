@@ -41,6 +41,7 @@ export class CreateTransactionItemDto {
   @IsNotEmpty()
   @IsInt()
   @IsPositive()
+  @Min(1)
   quantity: number;
 
   @ApiProperty({
@@ -49,7 +50,7 @@ export class CreateTransactionItemDto {
   })
   @IsNotEmpty()
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
+  @Min(0.01)
   unitPrice: number;
 
   @ApiProperty({
@@ -60,7 +61,7 @@ export class CreateTransactionItemDto {
   })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
+  @Min(0.01)
   totalAmount?: number;
 
   @ApiProperty({

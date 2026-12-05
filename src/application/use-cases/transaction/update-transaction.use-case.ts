@@ -42,6 +42,18 @@ export class UpdateTransactionUseCase {
       );
     }
 
+    // Line items are immutable, so the header total must stay in sync with them.
+    if (
+      updateTransactionDto.totalAmount !== undefined &&
+      Math.abs(
+        Number(updateTransactionDto.totalAmount) - Number(transaction.totalAmount),
+      ) > 0.01
+    ) {
+      throw new BadRequestException(
+        'Transaction total cannot be changed; line items are immutable',
+      );
+    }
+
     // Update transaction
     return await this.transactionRepository.update(id, updateTransactionDto);
   }
